@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/utils/subtitle_parser.dart';
 import '../../state/playback/playback_controller.dart';
+import 'player_colors.dart';
 
 /// 封面模式下的歌词预览：显示当前句及上下各 1–3 行，切换时带纵深滚动。
 class PlayerLyricsPreview extends StatefulWidget {
@@ -200,6 +201,7 @@ class _PlayerLyricsPreviewState extends State<PlayerLyricsPreview>
     int radius,
   ) {
     final theme = Theme.of(context);
+    final colors = PlayerColors.of(context);
     if (index < 0 || index >= cues.length) {
       return SizedBox(height: radius >= 3 ? 30 : 32);
     }
@@ -224,9 +226,7 @@ class _PlayerLyricsPreviewState extends State<PlayerLyricsPreview>
             textAlign: TextAlign.center,
             softWrap: true,
             style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-              color: active
-                  ? Colors.white
-                  : Colors.white.withValues(alpha: 0.52),
+              color: active ? colors.foreground : colors.lyricPreviewInactive,
               fontSize: active ? 19.5 : 16,
               height: 1.38,
               fontWeight: active ? FontWeight.w600 : FontWeight.w400,

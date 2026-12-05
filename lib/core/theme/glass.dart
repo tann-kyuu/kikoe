@@ -21,15 +21,19 @@ class AppGlass {
   /// 底部浮动胶囊描边宽度。
   static const double pillBorderWidth = 0.8;
 
-  /// 播放页暗色玻璃弹层模糊半径。
+  /// 播放页玻璃弹层模糊半径。
   static const double sheetSigma = 24;
 
-  /// 播放页暗色玻璃弹层顶部圆角。
+  /// 播放页玻璃弹层顶部圆角。
   static const double sheetTopRadius = 22;
 
   /// 播放页暗色玻璃弹层遮罩透明度（降级时提高不透明度）。
   static const double sheetOverlayAlpha = 0.78;
   static const double sheetFallbackAlpha = 0.94;
+
+  /// 播放页浅色玻璃弹层遮罩透明度（降级时提高不透明度）。
+  static const double sheetLightOverlayAlpha = 0.84;
+  static const double sheetLightFallbackAlpha = 0.96;
 
   static const BorderRadius sheetBorderRadius = BorderRadius.vertical(
     top: Radius.circular(sheetTopRadius),
@@ -50,13 +54,19 @@ class AppGlass {
       ? Colors.white.withValues(alpha: 0.16)
       : Colors.white.withValues(alpha: 0.92);
 
-  /// 播放页暗色玻璃弹层背景色（随玻璃可用性切换透明度）。
-  static Color sheetOverlayColor(BuildContext context) =>
-      Colors.black.withValues(
-        alpha: AppEffects.isGlassAvailable(context)
-            ? sheetOverlayAlpha
-            : sheetFallbackAlpha,
+  /// 播放页玻璃弹层背景色（随明暗主题与玻璃可用性切换）。
+  static Color sheetOverlayColor(BuildContext context) {
+    final theme = Theme.of(context);
+    final glassAvailable = AppEffects.isGlassAvailable(context);
+    if (theme.brightness == Brightness.dark) {
+      return Colors.black.withValues(
+        alpha: glassAvailable ? sheetOverlayAlpha : sheetFallbackAlpha,
       );
+    }
+    return theme.colorScheme.surface.withValues(
+      alpha: glassAvailable ? sheetLightOverlayAlpha : sheetLightFallbackAlpha,
+    );
+  }
 }
 
 /// 全局视觉效果开关与可用性判断。

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/utils/format_utils.dart';
 import '../../data/models/playback_track.dart';
 import '../common/marquee_text.dart';
+import 'player_colors.dart';
 
 /// 播放队列中的单行曲目：点击播放、左滑移除、更多菜单。
 ///
@@ -31,6 +32,7 @@ class PlayerQueueItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = PlayerColors.of(context);
     return Dismissible(
       key: ValueKey<String>('queue-dismiss-$index-${track.trackKey}'),
       direction: DismissDirection.endToStart,
@@ -39,10 +41,13 @@ class PlayerQueueItem extends StatelessWidget {
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 18),
         decoration: BoxDecoration(
-          color: Colors.red.withValues(alpha: 0.32),
+          color: colors.queueDismissBg,
           borderRadius: BorderRadius.circular(10),
         ),
-        child: const Icon(Icons.delete_outline_rounded, color: Colors.white70),
+        child: Icon(
+          Icons.delete_outline_rounded,
+          color: colors.queueDismissIcon,
+        ),
       ),
       child: ListTile(
         key: Key('player-queue-item-$index'),
@@ -64,7 +69,7 @@ class PlayerQueueItem extends StatelessWidget {
                 : Text(
                     '${index + 1}',
                     style: theme.textTheme.labelSmall?.copyWith(
-                      color: Colors.white38,
+                      color: colors.foregroundSubtle,
                     ),
                   ),
           ),
@@ -73,7 +78,7 @@ class PlayerQueueItem extends StatelessWidget {
           track.trackTitle,
           softWrap: true,
           style: theme.textTheme.bodyMedium?.copyWith(
-            color: active ? theme.colorScheme.primary : Colors.white,
+            color: active ? theme.colorScheme.primary : colors.foreground,
             fontWeight: active ? FontWeight.w600 : FontWeight.w400,
             fontSize: 14.5,
             height: 1.3,
@@ -85,7 +90,7 @@ class PlayerQueueItem extends StatelessWidget {
                 text: track.workTitle,
                 velocity: 20,
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: Colors.white38,
+                  color: colors.foregroundSubtle,
                   height: 1.3,
                 ),
               )
@@ -96,17 +101,17 @@ class PlayerQueueItem extends StatelessWidget {
             Text(
               FormatUtils.duration(track.duration),
               style: theme.textTheme.labelSmall?.copyWith(
-                color: Colors.white38,
+                color: colors.foregroundSubtle,
               ),
             ),
             IconButton(
               key: Key('player-queue-item-more-$index'),
               tooltip: '更多操作',
               onPressed: onMenu,
-              icon: const Icon(
+              icon: Icon(
                 Icons.more_vert_rounded,
                 size: 18,
-                color: Colors.white54,
+                color: colors.foregroundSoft,
               ),
             ),
           ],

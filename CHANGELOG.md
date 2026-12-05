@@ -4,6 +4,30 @@
 版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/) 的 Alpha 变体
 （见 `docs/PROJECT_MANAGEMENT.md`）。
 
+## [Unreleased] - 2026-12-05（播放页手机端横屏沉浸重构、更多菜单横竖屏切换与 14px 溢出修复）
+
+### Changed
+- **手机端横屏沉浸 chrome 与安全区**：横屏移除左上角收起按键与整行顶栏，左栏展示封面与底部进度条/主控制区，右栏顶部左对齐各级标题（`10dp` 左内边距与歌词文本左缘对齐）下方展示全屏滚动歌词，最右侧一列顶部为三点「更多」、底部为竖排次级功能按钮；根据 `media.padding` 与四角 R 角保底安全边距（横向 28dp / 紧宽 20dp，纵向 8~14dp）避开摄像头挖孔与曲面 R 角死区。
+- **横屏队列重构**：横屏打开播放列表时保持左栏封面/控制区、右栏顶部标题与右列三点/竖排功能按钮不变，仅将标题行下方的歌词区切换为紧凑队列头栏 + `PlayerQueueList`。
+- **方向切换入口**：`PlayerSystemUi` 新增 `setPreferredLandscape`，播放页三点菜单新增「横屏模式 / 竖屏模式」开关（自动旋转与手动切换均可工作，退出播放页自动清空方向锁定）。
+
+### Fixed
+- 修复 `_MainIconButton` 在未启用紧凑内边距时叠加 `IconButton` 默认 `EdgeInsets.all(8)` 导致 `360×800`（`1080×2400 @ 3x`）标准手机竖屏下 `_MainControlsRow` 右侧溢出 `14px` 的问题。
+
+### Testing
+- `test/widget/player_page_test.dart` 新增并更新手机横屏无返回键/悬浮更多键/挖孔 R 角避让、仅替换右栏的队列布局、`360×800` / `320×720` 无溢出以及三点菜单「横屏 / 竖屏模式」切换与退出恢复方向用例（60 → **62**）；`dart format --output=none --set-exit-if-changed lib test` 0 变更、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **895 / 895 全绿**（65 文件）。
+
+## [Unreleased] - 2026-12-02（播放页横屏适配、浅色模式与横屏沉浸式系统栏）
+
+### Added
+- **播放页浅色模式**：新增 `lib/ui/player/player_colors.dart`（`PlayerColors`），播放页与 `PlayerBackground`、`PlayerCoverArea`、`PlayerLyricsPreview`、`FullLyricsView`、`PlayerQueueList`、`PlayerQueueItem`、更多菜单及所有玻璃弹层（睡眠模式 / 播放标记 / 选择字幕 / 队列菜单 / 播放速度）全面跟随应用深浅色主题切换；`AppGlass.sheetOverlayColor` 与 `playerSheetTheme` 同步支持浅色半透明遮罩（0.84 / 降级 0.96）与系统状态栏图标反色。
+- **播放页横屏双栏布局**：在 `width > height && width >= 480` 下自动切为横屏分栏视图——无歌词时左封面右标题+控制区，有歌词时左封面+标题（按真实比例分配高度）右全屏滚动歌词+控制区，播放队列时左正在播放+主控右 `PlayerQueueList`；适配短屏横屏（`height < 460`）与 `480×320 + 1.8×` 字号下控件紧凑收敛，弹层支持竖向滚动，并保持横屏垂直下滑与系统返回层级（无二级歌词层时收起队列后直接退出）。
+- **播放页横屏沉浸式隐藏状态栏与导航栏**：新增 `lib/ui/player/player_system_ui.dart` 并在 `MainActivity.kt` 注册 `kikoe/system_ui` 通道，播放页进入横屏时调用 `WindowInsetsControllerCompat` 沉浸式隐藏状态栏与系统导航栏（边缘滑动可临时呼出，Android 9–14 同步适配 `SHORT_EDGES` 挖孔屏，保持 targetSdk 36 edge-to-edge），仅作用于横屏播放页并在切回竖屏或退出播放页时自动恢复。
+
+### Testing
+- `test/theme_test.dart` 新增 `PlayerColors` 深浅双模式对比度断言（6 → **7**）；`test/widget/player_sheets_test.dart` 新增浅色毛玻璃弹层与 `640×360 + 1.3×` 横屏短屏弹层用例（8 → **10**）；`test/widget/player_page_test.dart` 补充深浅双模式、横屏三种分栏、`480×320 + 1.8×`、系统返回、下滑退出与横屏沉浸式系统栏切换/恢复用例（52 → **60**）。
+- `dart format --output=none --set-exit-if-changed lib test` 0 变更；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **893 / 893 全绿**（65 个测试文件）；`:app:compileDebugKotlin` 编译通过。
+
 ## [Unreleased] - 2026-12-01（设置登录页迁移与旧版登录页弃用）
 
 ### Changed

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../data/models/playback_marker.dart';
 import '../../state/playback/playback_controller.dart';
 import '../common/states.dart';
+import 'player_colors.dart';
 import 'player_sheet_style.dart';
 
 /// 长按 A-B 按钮：按当前标记状态决定动作。
@@ -99,22 +100,23 @@ class _MarkerNameDialogState extends State<_MarkerNameDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = PlayerColors.of(context);
     return AlertDialog(
-      backgroundColor: Colors.black.withValues(alpha: 0.9),
+      backgroundColor: colors.markerDialogBg,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       title: Text(
         widget.title,
-        style: theme.textTheme.titleMedium?.copyWith(color: Colors.white),
+        style: theme.textTheme.titleMedium?.copyWith(color: colors.foreground),
       ),
       content: TextField(
         controller: _controller,
         autofocus: true,
         maxLength: 40,
-        style: const TextStyle(color: Colors.white),
+        style: TextStyle(color: colors.foreground),
         decoration: InputDecoration(
           hintText: '标记名称',
           counterText: '',
-          hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.4)),
+          hintStyle: TextStyle(color: colors.markerHint),
         ),
         onSubmitted: (value) => Navigator.of(context).pop(value),
       ),
@@ -132,7 +134,7 @@ class _MarkerNameDialogState extends State<_MarkerNameDialog> {
   }
 }
 
-/// 打开「播放标记」底部弹层（暗色玻璃样式，不替换播放页主体）。
+/// 打开「播放标记」底部弹层（玻璃样式，随播放页明暗模式切换，不替换播放页主体）。
 Future<void> showMarkerManagerSheet(
   BuildContext context,
   PlaybackController controller,
@@ -145,7 +147,7 @@ Future<void> showMarkerManagerSheet(
 
 /// 标记弹层外壳：标题栏 + 受高度约束的标记列表内容。
 ///
-/// 列表最大高度为屏幕 72%（不占满全屏），最小 320，内部自行滚动。
+/// 列表最大高度为屏幕 72%（短屏横屏放宽至 85% 避免溢出），内部自行滚动。
 class _MarkerManagerSheet extends StatelessWidget {
   const _MarkerManagerSheet({required this.controller});
 
@@ -154,14 +156,18 @@ class _MarkerManagerSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
+    final shortScreen = screenHeight < 450;
+    final minHeight = shortScreen
+        ? math.min(240.0, screenHeight * 0.65)
+        : 320.0;
+    final maxHeight = shortScreen
+        ? math.max(minHeight, screenHeight * 0.85)
+        : math.max(320.0, screenHeight * 0.72);
     return SafeArea(
       top: false,
       child: ConstrainedBox(
         key: const Key('marker-panel-sheet'),
-        constraints: BoxConstraints(
-          minHeight: 320,
-          maxHeight: math.max(320.0, screenHeight * 0.72),
-        ),
+        constraints: BoxConstraints(minHeight: minHeight, maxHeight: maxHeight),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -190,6 +196,7 @@ class MarkerManagerPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = PlayerColors.of(context);
     final track = controller.current;
     return Container(
       key: const Key('marker-panel'),
@@ -212,7 +219,7 @@ class MarkerManagerPanel extends StatelessWidget {
                     Text(
                       '$total 个标记',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: Colors.white38,
+                        color: colors.foregroundSubtle,
                       ),
                     ),
                     const Spacer(),
@@ -226,7 +233,9 @@ class MarkerManagerPanel extends StatelessWidget {
                       icon: Icon(
                         Icons.ios_share_rounded,
                         size: 20,
-                        color: total == 0 ? Colors.white24 : Colors.white70,
+                        color: total == 0
+                            ? colors.foregroundDisabled
+                            : colors.foregroundSecondary,
                       ),
                     ),
                     if (trackMarkers.isNotEmpty)
@@ -235,44 +244,48 @@ class MarkerManagerPanel extends StatelessWidget {
                         tooltip: '清除本曲标记',
                         onPressed: () =>
                             unawaited(_clearTrackMarkers(context, controller)),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.delete_sweep_outlined,
                           size: 20,
-                          color: Colors.white70,
+                          color: colors.foregroundSecondary,
                         ),
                       ),
                   ],
                 ),
               ),
               if (total == 0)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 22, 24, 40),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.flag_outlined,
-                        size: 26,
-                        color: Colors.white24,
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 22, 24, 32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.flag_outlined,
+                            size: 26,
+                            color: colors.foregroundDisabled,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            '暂无播放标记',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.foregroundSoft,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '播放中长按 A-B 按钮可命名保存标记',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.foregroundSubtle,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 10),
-                      Text(
-                        '暂无播放标记',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: Colors.white54,
-                          fontSize: 14,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '播放中长按 A-B 按钮可命名保存标记',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: Colors.white30,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 )
               else
@@ -345,13 +358,14 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = PlayerColors.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 12, 6, 2),
       child: Text(
         label,
         softWrap: true,
         style: theme.textTheme.labelSmall?.copyWith(
-          color: Colors.white38,
+          color: colors.foregroundSubtle,
           letterSpacing: 0.3,
         ),
       ),
@@ -374,6 +388,7 @@ class _MarkerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = PlayerColors.of(context);
     final subtitle = showTrackTitle
         ? '${marker.kind.label} · ${marker.timeLabel} · ${marker.trackTitle}'
         : '${marker.kind.label} · ${marker.timeLabel}';
@@ -392,7 +407,7 @@ class _MarkerTile extends StatelessWidget {
                   : Icons.flag_rounded,
               size: 20,
               color: marker.isSegment
-                  ? Colors.orangeAccent
+                  ? colors.abEndColor
                   : theme.colorScheme.primary,
             ),
             const SizedBox(width: 10),
@@ -405,7 +420,7 @@ class _MarkerTile extends StatelessWidget {
                     marker.name,
                     softWrap: true,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: Colors.white,
+                      color: colors.foreground,
                       fontSize: 14.5,
                     ),
                   ),
@@ -413,7 +428,7 @@ class _MarkerTile extends StatelessWidget {
                     subtitle,
                     softWrap: true,
                     style: theme.textTheme.labelSmall?.copyWith(
-                      color: Colors.white38,
+                      color: colors.foregroundSubtle,
                     ),
                   ),
                 ],
@@ -428,27 +443,27 @@ class _MarkerTile extends StatelessWidget {
                     ? Icons.repeat_rounded
                     : Icons.play_arrow_rounded,
                 size: 20,
-                color: Colors.white70,
+                color: colors.foregroundSecondary,
               ),
             ),
             IconButton(
               key: Key('marker-item-rename-${marker.id}'),
               tooltip: '重命名',
               onPressed: () => unawaited(_rename(context)),
-              icon: const Icon(
+              icon: Icon(
                 Icons.edit_outlined,
                 size: 18,
-                color: Colors.white70,
+                color: colors.foregroundSecondary,
               ),
             ),
             IconButton(
               key: Key('marker-item-delete-${marker.id}'),
               tooltip: '删除',
               onPressed: () => unawaited(_delete(context)),
-              icon: const Icon(
+              icon: Icon(
                 Icons.delete_outline_rounded,
                 size: 19,
-                color: Colors.white54,
+                color: colors.foregroundSoft,
               ),
             ),
           ],
@@ -457,49 +472,56 @@ class _MarkerTile extends StatelessWidget {
     );
   }
 
-  /// 长按标记行：暗色玻璃操作弹层（重命名 / 删除）。
+  /// 长按标记行：玻璃操作弹层（重命名 / 删除）。
   Future<void> _showItemActions(BuildContext context) async {
     final action = await showPlayerGlassSheet<_MarkerItemAction>(
       context,
       builder: (sheetContext) {
         final theme = Theme.of(sheetContext);
+        final colors = PlayerColors.of(sheetContext);
         return SafeArea(
           top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 2),
-                child: Text(
-                  marker.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: Colors.white,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 2),
+                  child: Text(
+                    marker.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: colors.foreground,
+                    ),
                   ),
                 ),
-              ),
-              ListTile(
-                key: Key('marker-item-action-rename-${marker.id}'),
-                leading: const Icon(Icons.edit_outlined, size: 20),
-                title: const Text('重命名'),
-                onTap: () =>
-                    Navigator.of(sheetContext).pop(_MarkerItemAction.rename),
-              ),
-              ListTile(
-                key: Key('marker-item-action-delete-${marker.id}'),
-                leading: const Icon(
-                  Icons.delete_outline_rounded,
-                  size: 20,
-                  color: Colors.white70,
+                ListTile(
+                  key: Key('marker-item-action-rename-${marker.id}'),
+                  leading: Icon(
+                    Icons.edit_outlined,
+                    size: 20,
+                    color: colors.foregroundSecondary,
+                  ),
+                  title: const Text('重命名'),
+                  onTap: () =>
+                      Navigator.of(sheetContext).pop(_MarkerItemAction.rename),
                 ),
-                title: const Text('删除'),
-                onTap: () =>
-                    Navigator.of(sheetContext).pop(_MarkerItemAction.delete),
-              ),
-              const SizedBox(height: 8),
-            ],
+                ListTile(
+                  key: Key('marker-item-action-delete-${marker.id}'),
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    size: 20,
+                    color: colors.foregroundSecondary,
+                  ),
+                  title: const Text('删除'),
+                  onTap: () =>
+                      Navigator.of(sheetContext).pop(_MarkerItemAction.delete),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
         );
       },

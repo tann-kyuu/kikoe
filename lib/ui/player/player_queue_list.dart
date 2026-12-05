@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/models/playback_track.dart';
+import 'player_colors.dart';
 import 'player_queue_item.dart';
 
 /// 播放队列列表（空态 / 标题 / 曲目行）。
@@ -16,6 +17,7 @@ class PlayerQueueList extends StatelessWidget {
     required this.onRemove,
     required this.onMenu,
     required this.onReorder,
+    this.showHeader = true,
   });
 
   final List<PlaybackTrack> queue;
@@ -23,6 +25,7 @@ class PlayerQueueList extends StatelessWidget {
   final ValueChanged<int> onPlay;
   final ValueChanged<int> onRemove;
   final ValueChanged<int> onMenu;
+  final bool showHeader;
 
   /// 拖动排序回调，参数语义与 [ReorderableListView.onReorder] 完全一致：
   /// 向下移动时 [newIndex] 是「移除该项之前」的插入位置，调用方
@@ -31,6 +34,7 @@ class PlayerQueueList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = PlayerColors.of(context);
     if (queue.isEmpty) {
       final theme = Theme.of(context);
       return Center(
@@ -38,7 +42,7 @@ class PlayerQueueList extends StatelessWidget {
           '队列是空的\n从作品详情页添加曲目后会显示在这里',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
-            color: Colors.white38,
+            color: colors.foregroundSubtle,
             height: 1.6,
           ),
         ),
@@ -52,7 +56,9 @@ class PlayerQueueList extends StatelessWidget {
       // 关闭桌面端默认拖动手柄：统一由整行长按触发拖动，避免手柄与行尾
       // 「更多」按钮重叠，移动端 / 桌面端行为也保持一致。
       buildDefaultDragHandles: false,
-      header: _QueueSectionLabel(label: '当前播放队列 · ${queue.length} 首'),
+      header: showHeader
+          ? _QueueSectionLabel(label: '当前播放队列 · ${queue.length} 首')
+          : null,
       footer: const SizedBox(height: 8),
       itemCount: queue.length,
       onReorder: onReorder,
@@ -77,11 +83,7 @@ class PlayerQueueList extends StatelessWidget {
                 onMenu: () => onMenu(index),
               ),
               if (index != queue.length - 1)
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: Colors.white.withValues(alpha: 0.08),
-                ),
+                Divider(height: 1, thickness: 1, color: colors.queueDivider),
             ],
           ),
         );
@@ -89,7 +91,7 @@ class PlayerQueueList extends StatelessWidget {
     );
   }
 
-  /// 拖动中的悬浮行：深色半透明高亮 + 圆角，与沉浸式暗色主题一致。
+  /// 拖动中的悬浮行：半透明高亮 + 圆角，随播放页明暗主题自适应。
   static Widget _buildDragProxy(
     Widget child,
     int index,
@@ -98,14 +100,11 @@ class PlayerQueueList extends StatelessWidget {
     return AnimatedBuilder(
       animation: animation,
       builder: (context, _) {
+        final colors = PlayerColors.of(context);
         final t = Curves.easeInOut.transform(animation.value);
         return Material(
           key: const Key('player-queue-drag-proxy'),
-          color: Color.lerp(
-            Colors.white.withValues(alpha: 0.02),
-            Colors.white.withValues(alpha: 0.10),
-            t,
-          ),
+          color: Color.lerp(colors.queueDragStart, colors.queueDragEnd, t),
           elevation: 0,
           borderRadius: BorderRadius.circular(12),
           clipBehavior: Clip.antiAlias,
@@ -125,12 +124,13 @@ class _QueueSectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = PlayerColors.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 10, 6, 2),
       child: Text(
         label,
         style: theme.textTheme.labelSmall?.copyWith(
-          color: Colors.white38,
+          color: colors.foregroundSubtle,
           letterSpacing: 0.3,
         ),
       ),

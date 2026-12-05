@@ -17,10 +17,10 @@
 | 主要平台 | Android；Windows / Linux 桌面可运行预览（无音频输出） |
 | 技术栈 | Flutter 3.50.1 / Dart 3.14.0 / Material 3 / Provider / SQLite |
 | 默认服务器 | `https://api.asmr.one`（可自建 Kikoeru） |
-| 质量门禁 | `dart format --output=none --set-exit-if-changed lib test` 0 issue；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **882 / 882 通过**（65 个测试文件；默认使用 `flutter_test` 内置字体，与 CI 环境一致，无需双跑） |
-| 最近验证版本 | `dist/kikoe-0.1.0-alpha.12+12.apk`（本地，gitignored；未包含 2026-12-01 播放页下滑修复、UI/布局性能优化与合并声道功能，待下一版重新打包验证） |
+| 质量门禁 | `dart format --output=none --set-exit-if-changed lib test` 0 issue；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **895 / 895 通过**（65 个测试文件；默认使用 `flutter_test` 内置字体，与 CI 环境一致，无需双跑）；`compileDebugKotlin` 编译通过 |
+| 最近验证版本 | `dist/kikoe-0.1.0-alpha.12+12.apk`（本地，gitignored；未包含 2026-12-01..05 播放页下滑修复、UI/布局性能优化、合并声道、设置登录页迁移以及播放页横屏适配/浅色模式/横屏沉浸式系统栏改造，待下一版重新打包验证） |
 | APK 校验 | 69,211,954 bytes · SHA256 `7D5F4FFCAA9C7954C64029CDC06AC1738FA4C90FB7DD0C5912533E030E51F395`（alpha.12 旧包） |
-| 文档更新时间 | 2026-12-01（将欢迎页登录界面迁移至设置登录页 `AccountLoginPage` 并弃用删除原 `ServerSetupPage`，`flutter test` 882 / 882 通过） |
+| 文档更新时间 | 2026-12-05（播放页手机端横屏沉浸重构、更多菜单横竖屏切换、R角与挖孔安全区、队列仅替换右栏与 `360dp` 14px 溢出修复，`flutter test` 895 / 895 通过） |
 
 ### 0.1 文档更新契约（强制）
 
@@ -182,13 +182,14 @@ main()
 
 ### 4.4 播放
 - audio_service + just_audio；通知栏/锁屏控制、通知栏歌词。
-- 全屏播放页：封面模式 / 歌词模式；次级行：睡眠模式、A-B、收藏、合并声道、选择字幕、作品详情；队列页与播放主体 AnimatedSwitcher 过渡。
+- 全屏播放页：跟随应用明暗模式（`PlayerColors` 自适应深/浅背景磨砂渐变、前景、控件与菜单配色）；竖屏封面/歌词模式切换，顶部栏保留返回与更多；横屏（`width > height && width >= 480`）面向手机全屏沉浸设计，无左上角返回键、安全边距避开摄像头挖孔与四角 R 角死区，左栏展示封面与底部进度条/主播放控制区，右栏主区域顶部左对齐各级标题（与歌词文本左缘对齐）下方为全屏滚动歌词（无歌词留白），最右侧一列顶部为三点「更多」、底部为竖排次级功能按钮（睡眠模式、A-B、收藏、合并声道、选择字幕、作品详情），队列模式保持左栏封面/控制区、右顶标题与右列三点/竖排功能按钮不变、仅将右栏歌词区替换为紧凑头栏 + `PlayerQueueList`；三点菜单新增「横屏模式 / 竖屏模式」开关（离开播放页自动恢复系统方向）。
+- **横屏沉浸式系统栏**：仅在播放页处于横屏模式时隐藏状态栏与系统导航栏（边缘滑动可临时呼出），转回竖屏或退出播放页立即恢复；Android 侧由 `PlayerSystemUi` 经 `kikoe/system_ui` 通道在 `MainActivity` 中调用 `WindowInsetsControllerCompat`（兼容 targetSdk 36 edge-to-edge 与挖孔屏 `SHORT_EDGES`），其它页面保留状态栏。
 - **合并声道（单声道）**：播放页右上角三点菜单提供「合并声道 / 关闭合并声道」选项，仅在开启时于次级控件行显示关闭按钮（无文字徽标、无底部 SnackBar 提示）；Android 侧通过本地覆写 `packages/just_audio` 中的 `MonoDownmixAudioProcessor` 在 ExoPlayer `AudioSink` 中实时对立体声做 `(L+R)/2` 等权平均，经 `kikoe/audio_channel` 通道即时切换；开关状态由 `AudioChannelStore` 按文件（`workId/trackKey`）持久化到 `audio_channel_preferences`，切歌/恢复队列时自动同步。
-- **返回键**：播放页压在根 Navigator 上，系统返回只作用于播放页（先收起队列 → 歌词内部视图，再关闭播放页），绝不会把下面的 AppShell 页面弹出；顶栏返回 / 歌词页关闭按钮始终直接退出播放页。
-- **下滑退出**：`AppRoutes.player` 使用 `opaque: false` 的非不透明路由；页内跟手下滑（尚未触发路由反向动画）时下层 AppShell 保持渲染，透出原界面而不是黑屏；下层交互由路由 `ModalBarrier` 拦截。**不得改回默认不透明路由**。
+- **返回键**：播放页压在根 Navigator 上，系统返回只作用于播放页（竖屏先收起队列 → 歌词内部视图，横屏收起队列后直接退出播放页），绝不会把下面的 AppShell 页面弹出；竖屏顶栏返回 / 歌词页关闭按钮始终直接退出播放页。
+- **下滑退出**：`AppRoutes.player` 使用 `opaque: false` 的非不透明路由；竖屏封面与横屏双栏页均支持下滑手势退出，页内跟手下滑时下层 AppShell 保持渲染，透出原界面而不是黑屏；下层交互由路由 `ModalBarrier` 拦截。**不得改回默认不透明路由**。
 - 队列：长按拖动排序、更多菜单、左滑删除；无清空按钮；同作品不重复作品名。
-- 标记：A-B 单击三态；长按保存或打开暗色玻璃标记列表弹层；进度条标记吸附。
-- 睡眠模式：暗色玻璃底部弹层，分钟数框 + 左右双箭头粗调（20 分钟）+ 加减号微调（5 分钟）/ 播完当前 / 关闭 / 淡出。
+- 标记：A-B 单击三态；长按保存或打开玻璃标记列表弹层（随深/浅模式）；进度条标记吸附。
+- 睡眠模式：玻璃底部弹层（随深/浅模式），分钟数框 + 左右双箭头粗调（20 分钟）+ 加减号微调（5 分钟）/ 播完当前 / 关闭 / 淡出。
 - 歌词：内嵌 VTT/LRC/SRT；ASR 歌词/译文切换；4 秒自动跟随；左右滑返回封面。
 
 ### 4.5 ASR 歌词
@@ -335,15 +336,15 @@ main()
   标签暗色模式提亮 + 细描边。
 - **详情树**：无引导线；缩进/动画/分隔线规则见 §4.2；ASR/下载状态内联在副行，
   不贴右边缘；目录标题字重 w600 > 文件行 w500。
-- **播放页**：封面页顶栏无标题；歌词页标题区无封面；opaque 控件不整页重建。
+- **播放页**：随系统/设置自动切换深浅色模式（浅色采用模糊封面 + `surface` 柔和渐变遮罩，深色保留黑底渐变）；竖屏封面页顶栏无标题、歌词页标题区无封面；横屏面向手机全屏沉浸设计，无左上角返回键、左栏封面与底部进度/主控制区、右栏顶部左对齐各级标题（与歌词文本左缘对齐）及全屏滚动歌词、最右侧一列顶部三点「更多」+ 底部竖排功能按钮、左右留足摄像头挖孔与 R 角死区避让，无/有歌词共享同一双栏结构，队列仅替换右栏歌词区，并隐藏状态栏与系统导航栏；opaque 控件不整页重建。
   播放页路由保持 `opaque: false`（见 §4.4），下滑时下层界面必须可见。
 - **返回键层级**：只作用于当前最上层页面（见 `lib/ui/navigation/app_back.dart` 与
   §4.1 / §4.4）；根 Navigator 覆盖层（播放页 / 全屏图片预览）先关闭，AppShell
   内部页面逐级返回，最后才切标签 / 退出。预测式返回动画已临时禁用：
   `AndroidManifest` 的 `android:enableOnBackInvokedCallback="false"` +
   Android 过渡使用 `ZoomPageTransitionsBuilder`，不得单独恢复其一。
-- **弹层**：睡眠模式/标记/选择字幕统一暗色玻璃底部弹层（BackdropFilter 24、
-  黑 0.78、顶部圆角 22），标记不再占满播放页。
+- **弹层**：睡眠模式/标记/选择字幕/倍速与队列菜单统一玻璃底部弹层（`AppGlass.sheetSigma`
+  24、顶部圆角 22，暗色黑 0.78 / 浅色 `surface` 0.84，关闭毛玻璃时回落高不透明遮罩），标记不再占满播放页。
 - **设置**：主题模式/主题色等宽选项必须标题一行、选项另起一行并 Wrap；
   禁止塞 `ListTile.trailing` 导致窄屏竖排。
 - **档案**：账号卡显示服务器 Endpoint，不显示“已登录 balabala”状态文案。
@@ -595,6 +596,18 @@ main()
 - **合并碎片化测试文件与 CI 优化**：合并 8 个 1–5 用例的碎片化测试文件（`playback_source_state_test`、`audio_channel_store_test`、`app_services_test` → `state_test`；`asr_task_store_test` → `asr_state_test`；`translation_image_test` → `translation_image_panel_test`；`work_grid_test` → `work_card_test`；`detail_meta_search_test` → `work_detail_page_test`；`library_review_lists_test` → `collection_page_test`），测试文件从 73 精简至 **65**；新增 `dart_test.yaml`；CI/Release 工作流切换 `--reporter github`。
 - **削减不必要/高度重叠测试项**：在保持全部核心业务与设计守卫覆盖的前提下，精简 `app_shell_test`、`settings_page_test`、`profile_page_test`、`work_card_test`、`work_cover_test`、`pill_segmented_test`、`home_search_test`、`player_page_test`、`detail_file_tree_test` 中的纯样式常量断言、空壳测试与重复多尺寸循环（932 → **882** 用例）。
 - **质量**：`dart format --output=none --set-exit-if-changed lib test` 0 变更、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **882 / 882 全绿**。
+
+### 2026-12-02 · 播放页横屏适配、浅色模式与横屏沉浸式系统栏
+- **播放页浅色模式与玻璃弹层适配**：新增 `lib/ui/player/player_colors.dart`（`PlayerColors` 随 `Theme.of(context).brightness` 与 `ColorScheme` 切换背景占位、模糊封面渐变遮罩 `0.78 / 0.88 / 0.96`、前景文本/图标、控制按钮、全屏与预览歌词、队列与更多菜单配色），`PlayerPage` 同步更新 `AnnotatedRegion<SystemUiOverlayStyle>`；扩展 `AppGlass.sheetOverlayColor`（`sheetLightOverlayAlpha` 0.84 / `sheetLightFallbackAlpha` 0.96）与 `playerSheetTheme`，使睡眠模式、播放标记、选择字幕、队列菜单与倍速弹层均跟随深/浅模式。
+- **播放页横屏双栏适配**：在 `width > height && width >= 480` 下自动切换分栏布局——无歌词左封面右标题+控制区、有歌词左封面+标题（`CustomMultiChildLayout` 真实封面比例分配）右全屏滚动歌词+控制区、队列模式左正在播放+控制区右完整 `PlayerQueueList`；补齐极矮（`tight`、`maxHeight < 460`）与极窄宽度下主控图标/间距紧凑收敛、`480×320 + 1.8×` 无溢出，以及短屏横屏弹层可滚动与系统返回层级（横屏无二级歌词层时收起队列后直接退出播放页，继续支持垂直下滑关闭）。
+- **播放页横屏沉浸式系统栏**：新增 `lib/ui/player/player_system_ui.dart` 与 `MainActivity.kt` 的 `kikoe/system_ui` 原生通道（`WindowInsetsControllerCompat` 隐藏/恢复状态栏与系统导航栏，保留 `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE` 与 Android 9–14 `SHORT_EDGES` 挖孔适配，且不破坏 Android 15/16 edge-to-edge）；仅在播放页处于横屏时生效，切回竖屏或退出播放页时立即恢复。
+- **质量**：`test/theme_test.dart` 新增 `PlayerColors` 双模式对比度测试（6 → **7**），`player_sheets_test.dart` 扩充浅色玻璃与横屏短屏弹层用例（8 → **10**），`player_page_test.dart` 新增深浅双模式/横屏三分栏/极端 `480×320 + 1.8×`/系统返回与沉浸式系统栏用例（52 → **60**）；`dart format --output=none --set-exit-if-changed lib test` 0 变更、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **893 / 893 全绿**（65 文件）、`:app:compileDebugKotlin` 编译通过。
+
+### 2026-12-05 · 播放页手机端横屏沉浸重构、更多菜单方向切换与 14px 溢出修复
+- **手机端全屏沉浸横屏 chrome 优化**：横屏不再占用顶栏整行高度，移除左上角收起/返回键（通过垂直下滑、系统返回或三点菜单切回竖屏退出）；左栏展示封面与底部进度条/主控制区（`IconButton` 启用 `MaterialTapTargetSize.shrinkWrap` 防止 `480×320` 极端窄栏溢出），右栏主区顶部左对齐各级标题（`10dp` 左内边距与 `FullLyricsView` 歌词文本左缘对齐）、下方全屏展示歌词，最右侧一列顶部为三点「更多」、底部为竖排次级功能按钮（`_SecondaryActionsRow(direction: Axis.vertical)`），更多菜单位置同步贴合安全区下移；通过 `_landscapeSafeInsets` 基于 `media.padding` 与横向 `28dp`（紧宽 `20dp`）最小安全边距同时避开全面屏摄像头挖孔与四角 R 角死区，纵向边距压缩至 `8~14dp`。
+- **横屏队列对齐默认界面**：移除横屏全宽 `_QueueTopBar`，横屏播放列表保留左栏封面/控制区、右栏顶部标题与右列三点/竖排功能按钮不变，仅将标题行下方的右栏歌词区替换为紧凑头栏（计数 / 播放模式 / 关闭）+ `PlayerQueueList(showHeader: false)`。
+- **三点菜单方向切换 & 14px 溢出根治**：`PlayerSystemUi` 新增 `setPreferredLandscape` 封装，三点菜单新增「横屏模式 / 竖屏模式」入口，退出播放页自动恢复系统自动旋转；`_MainIconButton` 固定使用 `padding: EdgeInsets.zero` + `BoxConstraints.tightFor`，消除 `IconButton` 默认外边距叠加占位符宽在 `360×800`（`1080×2400 @ 3x`）标准手机竖屏导致的 `14px` 右侧溢出。
+- **质量**：`player_page_test.dart` 补充 `360×800` / `320×720` 防溢出、无返回键/悬浮更多键/挖孔 R 角避让、仅右栏替换队列与三点菜单方向切换用例（60 → **62**）；`dart format --output=none --set-exit-if-changed lib test` 0 变更、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **895 / 895 全绿**（65 文件）。
 
 ---
 

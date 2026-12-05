@@ -9,6 +9,7 @@ import '../../data/models/track.dart';
 import '../../data/models/work.dart';
 import '../../state/playback/playback_controller.dart';
 import '../common/work_cover.dart';
+import 'player_colors.dart';
 
 /// 取曲目的封面 URL（优先接口返回的完整封面地址，否则按作品 id 拼）。
 String? trackCoverUrl(
@@ -149,7 +150,7 @@ class PlayerToolButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final baseColor = color ?? Colors.white;
+    final baseColor = color ?? PlayerColors.of(context).foreground;
     final effective = active ? baseColor : baseColor.withValues(alpha: 0.62);
     return InkWell(
       onTap: onTap,

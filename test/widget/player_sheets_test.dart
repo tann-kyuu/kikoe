@@ -55,10 +55,19 @@ void main() {
     harness.dispose();
   });
 
-  Future<void> pumpHost(WidgetTester tester) async {
-    await setPhoneSurface(tester);
+  Future<void> pumpHost(
+    WidgetTester tester, {
+    ThemeMode themeMode = ThemeMode.light,
+    Size size = const Size(390, 844),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
     await tester.pumpWidget(
-      harness.app(_SheetHost(playback: harness.playback)),
+      harness.app(_SheetHost(playback: harness.playback), themeMode: themeMode),
     );
     await tester.pump();
   }
@@ -83,14 +92,19 @@ void main() {
     await tester.pump();
   }
 
-  /// 断言暗色玻璃结构：暗色主题 + 顶部 22 圆角 + 24 模糊 + 78% 黑遮罩。
-  void expectDarkGlass(WidgetTester tester, Key contentKey) {
+  /// 断言玻璃结构：指定明暗主题 + 顶部 22 圆角 + 24 模糊 + 对应透明度遮罩。
+  void expectGlassStructure(
+    WidgetTester tester,
+    Key contentKey, {
+    required Brightness brightness,
+  }) {
     final content = find.byKey(contentKey);
     expect(content, findsOneWidget);
+    final theme = Theme.of(tester.element(content));
     expect(
-      Theme.of(tester.element(content)).brightness,
-      Brightness.dark,
-      reason: '弹层内容应套用暗色主题',
+      theme.brightness,
+      brightness,
+      reason: '弹层内容应套用 ${brightness.name} 主题',
     );
 
     final blurFinder = find.ancestor(
@@ -115,11 +129,30 @@ void main() {
       of: content,
       matching: find.byType(ColoredBox),
     );
-    expect(boxFinder, findsOneWidget, reason: '缺少半透明黑色底 ColoredBox');
+    expect(boxFinder, findsOneWidget, reason: '缺少半透明玻璃底 ColoredBox');
     final box = tester.widget<ColoredBox>(boxFinder);
-    expect(box.color, Colors.black.withValues(alpha: 0.78));
-    expect(box.color.a, closeTo(0.78, 0.01));
+    if (brightness == Brightness.dark) {
+      expect(
+        box.color,
+        Colors.black.withValues(alpha: AppGlass.sheetOverlayAlpha),
+      );
+      expect(box.color.a, closeTo(AppGlass.sheetOverlayAlpha, 0.01));
+    } else {
+      expect(
+        box.color,
+        theme.colorScheme.surface.withValues(
+          alpha: AppGlass.sheetLightOverlayAlpha,
+        ),
+      );
+      expect(box.color.a, closeTo(AppGlass.sheetLightOverlayAlpha, 0.01));
+    }
   }
+
+  void expectDarkGlass(WidgetTester tester, Key contentKey) =>
+      expectGlassStructure(tester, contentKey, brightness: Brightness.dark);
+
+  void expectLightGlass(WidgetTester tester, Key contentKey) =>
+      expectGlassStructure(tester, contentKey, brightness: Brightness.light);
 
   PlaybackMarker markerFor(
     PlaybackTrack track, {
@@ -149,7 +182,7 @@ void main() {
 
   testWidgets('睡眠模式面板：暗色玻璃结构、标题、分钟框、粗调/微调、操作与淡出开关', (tester) async {
     harness.playback.seedPlayingTrack();
-    await pumpHost(tester);
+    await pumpHost(tester, themeMode: ThemeMode.dark);
     await openSleepSheet(tester);
 
     // 弹层内容（暗色玻璃）存在，且宿主页面没有被替换。
@@ -302,7 +335,7 @@ void main() {
 
   testWidgets('播放标记面板：空态文案 / 关闭 / 不替换整个页面', (tester) async {
     harness.playback.seedPlayingTrack();
-    await pumpHost(tester);
+    await pumpHost(tester, themeMode: ThemeMode.dark);
     await openMarkerSheet(tester);
 
     expect(find.byKey(const Key('marker-panel')), findsOneWidget);
@@ -453,7 +486,7 @@ void main() {
     addTearDown(() => AppEffects.glassEnabled = true);
 
     harness.playback.seedPlayingTrack();
-    await pumpHost(tester);
+    await pumpHost(tester, themeMode: ThemeMode.dark);
     await openSleepSheet(tester);
 
     final sheet = find.byKey(const Key('sleep-timer-sheet'));
@@ -469,5 +502,53 @@ void main() {
     expect(fallbackBoxes, isNotEmpty);
 
     await closeSheet(tester, const Key('sleep-timer-close'));
+  });
+
+  testWidgets('浅色模式下睡眠模式与播放标记面板使用浅色毛玻璃与深色文字，关闭毛玻璃回落亮底遮罩', (tester) async {
+    harness.playback.seedPlayingTrack();
+    await pumpHost(tester, themeMode: ThemeMode.light);
+
+    await openSleepSheet(tester);
+    final sleepSheet = find.byKey(const Key('sleep-timer-sheet'));
+    expectLightGlass(tester, const Key('sleep-timer-sheet'));
+    final scheme = Theme.of(tester.element(sleepSheet)).colorScheme;
+    final sleepTitle = tester.widget<Text>(find.text('睡眠模式'));
+    expect(sleepTitle.style?.color, scheme.onSurface);
+    await closeSheet(tester, const Key('sleep-timer-close'));
+
+    await openMarkerSheet(tester);
+    expectLightGlass(tester, const Key('marker-panel'));
+    await closeSheet(tester, const Key('marker-panel-close'));
+
+    // 关闭毛玻璃后回落高不透明度浅色表面遮罩。
+    AppEffects.glassEnabled = false;
+    addTearDown(() => AppEffects.glassEnabled = true);
+    await openSleepSheet(tester);
+    expect(find.byType(BackdropFilter), findsNothing);
+    final lightFallbackBoxes = tester
+        .widgetList<ColoredBox>(
+          find.ancestor(of: sleepSheet, matching: find.byType(ColoredBox)),
+        )
+        .where((box) => box.color.a > 0.85 && box.color.r > 0.8)
+        .toList();
+    expect(lightFallbackBoxes, isNotEmpty);
+    await closeSheet(tester, const Key('sleep-timer-close'));
+  });
+
+  testWidgets('横屏短屏（640×360 + 1.3x 字号）下睡眠模式与播放标记弹层均无布局溢出', (tester) async {
+    harness.playback.seedPlayingTrack();
+    await pumpHost(tester, size: const Size(640, 360));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await openSleepSheet(tester);
+    expect(find.byKey(const Key('sleep-timer-sheet')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await closeSheet(tester, const Key('sleep-timer-close'));
+
+    await openMarkerSheet(tester);
+    expect(find.byKey(const Key('marker-panel')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await closeSheet(tester, const Key('marker-panel-close'));
   });
 }

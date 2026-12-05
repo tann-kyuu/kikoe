@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import '../../core/utils/format_utils.dart';
 import '../../core/utils/subtitle_parser.dart';
 import '../../state/playback/playback_controller.dart';
+import 'player_colors.dart';
 
 /// 歌词模式主区域：左对齐、当前行高亮、自动滚动跟随。
 ///
@@ -299,6 +300,7 @@ class _FullLyricsViewState extends State<FullLyricsView> {
     int currentIndex,
   ) {
     final theme = Theme.of(context);
+    final colors = PlayerColors.of(context);
     final cue = lyric.cues[index];
     final active = index == currentIndex;
     final nextStart = index + 1 < lyric.cues.length
@@ -306,9 +308,7 @@ class _FullLyricsViewState extends State<FullLyricsView> {
         : null;
     final showProgress = active && nextStart != null && nextStart > cue.start;
     final textStyle = (theme.textTheme.bodyLarge ?? const TextStyle()).copyWith(
-      color: active
-          ? Colors.white
-          : Colors.white.withValues(alpha: _following ? 0.46 : 0.58),
+      color: active ? colors.foreground : colors.lyricFullInactive(_following),
       fontSize: active ? 19 : 17.5,
       height: 1.4,
       fontWeight: active ? FontWeight.w700 : FontWeight.w500,
@@ -354,7 +354,7 @@ class _FullLyricsViewState extends State<FullLyricsView> {
                       FormatUtils.duration(cue.end),
                       key: ValueKey<String>('lyrics-cue-time-$index'),
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.32),
+                        color: colors.lyricCueTime,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -373,6 +373,7 @@ class _FullLyricsViewState extends State<FullLyricsView> {
                       cue: cue,
                       nextStart: nextStart,
                       color: theme.colorScheme.primary,
+                      backgroundColor: colors.lyricProgressBg,
                     ),
                   ),
                 ),
@@ -389,6 +390,7 @@ class _FullLyricsViewState extends State<FullLyricsView> {
     SubtitleDocument lyric,
   ) {
     final theme = Theme.of(context);
+    final colors = PlayerColors.of(context);
     return ListView.builder(
       padding: const EdgeInsets.only(left: 10, right: 12, top: 10, bottom: 18),
       itemCount: lyric.cues.length,
@@ -401,7 +403,7 @@ class _FullLyricsViewState extends State<FullLyricsView> {
             lyric.cues[index].text,
             textAlign: TextAlign.left,
             style: theme.textTheme.bodyLarge?.copyWith(
-              color: Colors.white.withValues(alpha: 0.78),
+              color: colors.lyricPlain,
               fontSize: 17.5,
               height: 1.4,
               fontWeight: FontWeight.w500,
@@ -414,11 +416,12 @@ class _FullLyricsViewState extends State<FullLyricsView> {
 
   Widget _buildEmpty(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = PlayerColors.of(context);
     return Center(
       child: Text(
         '暂无歌词',
         style: theme.textTheme.bodyMedium?.copyWith(
-          color: Colors.white.withValues(alpha: 0.34),
+          color: colors.foregroundFaint,
         ),
       ),
     );
@@ -432,12 +435,14 @@ class _SmoothLineProgress extends StatefulWidget {
     required this.cue,
     required this.nextStart,
     required this.color,
+    required this.backgroundColor,
   });
 
   final PlaybackController controller;
   final SubtitleCue cue;
   final Duration? nextStart;
   final Color color;
+  final Color backgroundColor;
 
   @override
   State<_SmoothLineProgress> createState() => _SmoothLineProgressState();
@@ -581,7 +586,7 @@ class _SmoothLineProgressState extends State<_SmoothLineProgress>
       child: LinearProgressIndicator(
         value: _progress(),
         minHeight: 2,
-        backgroundColor: Colors.white.withValues(alpha: 0.12),
+        backgroundColor: widget.backgroundColor,
         color: widget.color,
       ),
     );

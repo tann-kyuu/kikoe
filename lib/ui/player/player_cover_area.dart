@@ -8,9 +8,10 @@ import '../../app_services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/playback_track.dart';
 import '../../state/playback/playback_controller.dart';
+import 'player_colors.dart';
 import 'player_common.dart';
 
-/// 播放页背景：当前封面高斯模糊 + 暗色渐变。
+/// 播放页背景：当前封面高斯模糊 + 明暗渐变遮罩。
 ///
 /// 外层使用 [RepaintBoundary] 隔离 `sigma=42` 重模糊图层，避免进度条、
 /// 歌词或手势动画期间每帧重新模糊背景。
@@ -22,7 +23,8 @@ class PlayerBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cover = trackCoverUrl(context, track);
-    const placeholder = ColoredBox(color: Color(0xFF15151A));
+    final colors = PlayerColors.of(context);
+    final placeholder = ColoredBox(color: colors.backgroundPlaceholder);
     return RepaintBoundary(
       child: Stack(
         fit: StackFit.expand,
@@ -47,11 +49,7 @@ class PlayerBackground extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [
-                  Colors.black.withValues(alpha: 0.42),
-                  Colors.black.withValues(alpha: 0.74),
-                  Colors.black.withValues(alpha: 0.94),
-                ],
+                colors: colors.backgroundGradientColors,
               ),
             ),
           ),
@@ -71,6 +69,7 @@ class PlayerCoverArea extends StatelessWidget {
   Widget build(BuildContext context) {
     final track = controller.current;
     final url = track == null ? null : trackCoverUrl(context, track);
+    final colors = PlayerColors.of(context);
 
     // 按封面真实宽高比在可用区域内最大化（Center + AspectRatio 不会产生白边）。
     return Semantics(
@@ -88,7 +87,7 @@ class PlayerCoverArea extends StatelessWidget {
                 borderRadius: AppRadius.radiusSm,
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.5),
+                    color: colors.coverShadow,
                     blurRadius: 30,
                     offset: const Offset(0, 12),
                   ),
@@ -114,13 +113,14 @@ class _CoverImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = PlayerColors.of(context);
     final placeholder = Container(
-      color: Colors.white.withValues(alpha: 0.06),
+      color: colors.coverPlaceholderBg,
       alignment: Alignment.center,
       child: Icon(
         Icons.music_note_rounded,
         size: 40,
-        color: Colors.white.withValues(alpha: 0.2),
+        color: colors.coverPlaceholderIcon,
       ),
     );
     final imageUrl = url;

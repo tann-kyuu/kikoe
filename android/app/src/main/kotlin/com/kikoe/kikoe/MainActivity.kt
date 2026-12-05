@@ -3,7 +3,12 @@ package com.kikoe.kikoe
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
+import android.view.WindowManager
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.ryanheise.audioservice.AudioServiceActivity
 import com.ryanheise.just_audio.MonoChannelConfig
 import io.flutter.embedding.engine.FlutterEngine
@@ -27,6 +32,7 @@ class MainActivity : AudioServiceActivity() {
     companion object {
         private const val CHANNEL = "kikoe/file_transfer"
         private const val CHANNEL_AUDIO = "kikoe/audio_channel"
+        private const val CHANNEL_SYSTEM_UI = "kikoe/system_ui"
         private const val REQUEST_SAVE = 43001
         private const val REQUEST_PICK = 43002
         private const val MAX_IMPORT_BYTES = 32 * 1024 * 1024
@@ -35,6 +41,8 @@ class MainActivity : AudioServiceActivity() {
     private var pendingSave: MethodChannel.Result? = null
     private var pendingSaveContent: ByteArray? = null
     private var pendingPick: MethodChannel.Result? = null
+    private var isImmersiveLandscape = false
+    private var savedCutoutMode: Int? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -57,6 +65,71 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_SYSTEM_UI)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setImmersiveSystemBars" -> {
+                        val immersive = call.argument<Boolean>("immersive") ?: false
+                        applyImmersiveSystemBars(immersive)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        if (isImmersiveLandscape) {
+            applyImmersiveSystemBars(true)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && isImmersiveLandscape) {
+            applyImmersiveSystemBars(true)
+        }
+    }
+
+    private fun applyImmersiveSystemBars(immersive: Boolean) {
+        isImmersiveLandscape = immersive
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (immersive) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM
+            ) {
+                val attrs = window.attributes
+                if (savedCutoutMode == null) {
+                    savedCutoutMode = attrs.layoutInDisplayCutoutMode
+                }
+                if (attrs.layoutInDisplayCutoutMode !=
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                ) {
+                    attrs.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    window.attributes = attrs
+                }
+            }
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM
+            ) {
+                val previous = savedCutoutMode
+                savedCutoutMode = null
+                if (previous != null) {
+                    val attrs = window.attributes
+                    if (attrs.layoutInDisplayCutoutMode != previous) {
+                        attrs.layoutInDisplayCutoutMode = previous
+                        window.attributes = attrs
+                    }
+                }
+            }
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     private fun handleSave(call: MethodCall, result: MethodChannel.Result) {

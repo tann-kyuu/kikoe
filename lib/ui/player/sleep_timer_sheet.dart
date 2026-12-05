@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../state/app_settings.dart';
 import '../../state/playback/playback_controller.dart';
+import 'player_colors.dart';
 import 'player_sheet_style.dart';
 
 /// 打开睡眠模式面板。
@@ -110,230 +111,234 @@ class _SleepTimerSheetState extends State<SleepTimerSheet> {
     final settings = context.watch<AppSettings>();
     final sleep = controller.sleepTimer;
     final theme = Theme.of(context);
+    final colors = PlayerColors.of(context);
 
     return SafeArea(
       top: false,
-      child: SingleChildScrollView(
-        child: Container(
-          key: const Key('sleep-timer-sheet'),
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              PlayerSheetHeader(
-                title: '睡眠模式',
-                closeKey: const Key('sleep-timer-close'),
-              ),
-              if (sleep.isActive)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                  child: _SleepTimerStatus(sleep: sleep),
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
+          child: Container(
+            key: const Key('sleep-timer-sheet'),
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PlayerSheetHeader(
+                  title: '睡眠模式',
+                  closeKey: const Key('sleep-timer-close'),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
-                child: Text(
-                  '定时时长',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: Colors.white60,
-                    letterSpacing: 0.5,
+                if (sleep.isActive)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                    child: _SleepTimerStatus(sleep: sleep),
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.06),
-                    borderRadius: AppRadius.radiusLg,
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.08),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+                  child: Text(
+                    '定时时长',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.foregroundMuted,
+                      letterSpacing: 0.5,
                     ),
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          _StepButton(
-                            buttonKey: const Key('sleep-timer-coarse-dec'),
-                            icon: Icons.keyboard_double_arrow_left_rounded,
-                            stepLabel: '-20',
-                            tooltip: '减少 20 分钟',
-                            onTap: _minutes > 1
-                                ? () => _adjustMinutes(
-                                    -SleepTimerSheet.coarseStepMinutes,
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(width: 6),
-                          _StepButton(
-                            buttonKey: const Key('sleep-timer-fine-dec'),
-                            icon: Icons.remove_rounded,
-                            stepLabel: '-5',
-                            tooltip: '减少 5 分钟',
-                            onTap: _minutes > 1
-                                ? () => _adjustMinutes(
-                                    -SleepTimerSheet.fineStepMinutes,
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              key: const Key('sleep-timer-minutes-field'),
-                              controller: _minutesController,
-                              focusNode: _minutesFocus,
-                              keyboardType: TextInputType.number,
-                              textInputAction: TextInputAction.done,
-                              textAlign: TextAlign.center,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                suffixText: '分',
-                                suffixStyle: theme.textTheme.labelMedium
-                                    ?.copyWith(color: Colors.white54),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 10,
-                                ),
-                                filled: true,
-                                fillColor: Colors.white.withValues(alpha: 0.08),
-                                border: OutlineInputBorder(
-                                  borderRadius: AppRadius.radiusMd,
-                                  borderSide: BorderSide(
-                                    color: Colors.white.withValues(alpha: 0.14),
-                                  ),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: AppRadius.radiusMd,
-                                  borderSide: BorderSide(
-                                    color: Colors.white.withValues(alpha: 0.14),
-                                  ),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: AppRadius.radiusMd,
-                                  borderSide: BorderSide(
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                ),
-                              ),
-                              onChanged: (value) {
-                                final parsed = int.tryParse(value.trim());
-                                if (parsed == null || parsed <= 0) return;
-                                final clamped = parsed.clamp(
-                                  1,
-                                  SleepTimerSheet.maxCustomMinutes,
-                                );
-                                if (clamped != _minutes) {
-                                  setState(() => _minutes = clamped);
-                                }
-                              },
-                              onSubmitted: (_) =>
-                                  _applyDuration(context, controller, settings),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                    decoration: BoxDecoration(
+                      color: colors.sheetSurfaceBg,
+                      borderRadius: AppRadius.radiusLg,
+                      border: Border.all(color: colors.sheetSurfaceBorder),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            _StepButton(
+                              buttonKey: const Key('sleep-timer-coarse-dec'),
+                              icon: Icons.keyboard_double_arrow_left_rounded,
+                              stepLabel: '-20',
+                              tooltip: '减少 20 分钟',
+                              onTap: _minutes > 1
+                                  ? () => _adjustMinutes(
+                                      -SleepTimerSheet.coarseStepMinutes,
+                                    )
+                                  : null,
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          _StepButton(
-                            buttonKey: const Key('sleep-timer-fine-inc'),
-                            icon: Icons.add_rounded,
-                            stepLabel: '+5',
-                            tooltip: '增加 5 分钟',
-                            onTap: _minutes < SleepTimerSheet.maxCustomMinutes
-                                ? () => _adjustMinutes(
-                                    SleepTimerSheet.fineStepMinutes,
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(width: 6),
-                          _StepButton(
-                            buttonKey: const Key('sleep-timer-coarse-inc'),
-                            icon: Icons.keyboard_double_arrow_right_rounded,
-                            stepLabel: '+20',
-                            tooltip: '增加 20 分钟',
-                            onTap: _minutes < SleepTimerSheet.maxCustomMinutes
-                                ? () => _adjustMinutes(
-                                    SleepTimerSheet.coarseStepMinutes,
-                                  )
-                                : null,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      FilledButton(
-                        key: const Key('sleep-timer-apply'),
-                        onPressed: () =>
-                            _applyDuration(context, controller, settings),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(40),
+                            const SizedBox(width: 6),
+                            _StepButton(
+                              buttonKey: const Key('sleep-timer-fine-dec'),
+                              icon: Icons.remove_rounded,
+                              stepLabel: '-5',
+                              tooltip: '减少 5 分钟',
+                              onTap: _minutes > 1
+                                  ? () => _adjustMinutes(
+                                      -SleepTimerSheet.fineStepMinutes,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                key: const Key('sleep-timer-minutes-field'),
+                                controller: _minutesController,
+                                focusNode: _minutesFocus,
+                                keyboardType: TextInputType.number,
+                                textInputAction: TextInputAction.done,
+                                textAlign: TextAlign.center,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: colors.foreground,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  suffixText: '分',
+                                  suffixStyle: theme.textTheme.labelMedium
+                                      ?.copyWith(color: colors.foregroundSoft),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 10,
+                                  ),
+                                  filled: true,
+                                  fillColor: colors.sheetInputFill,
+                                  border: OutlineInputBorder(
+                                    borderRadius: AppRadius.radiusMd,
+                                    borderSide: BorderSide(
+                                      color: colors.sheetInputBorder,
+                                    ),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: AppRadius.radiusMd,
+                                    borderSide: BorderSide(
+                                      color: colors.sheetInputBorder,
+                                    ),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: AppRadius.radiusMd,
+                                    borderSide: BorderSide(
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                  ),
+                                ),
+                                onChanged: (value) {
+                                  final parsed = int.tryParse(value.trim());
+                                  if (parsed == null || parsed <= 0) return;
+                                  final clamped = parsed.clamp(
+                                    1,
+                                    SleepTimerSheet.maxCustomMinutes,
+                                  );
+                                  if (clamped != _minutes) {
+                                    setState(() => _minutes = clamped);
+                                  }
+                                },
+                                onSubmitted: (_) => _applyDuration(
+                                  context,
+                                  controller,
+                                  settings,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _StepButton(
+                              buttonKey: const Key('sleep-timer-fine-inc'),
+                              icon: Icons.add_rounded,
+                              stepLabel: '+5',
+                              tooltip: '增加 5 分钟',
+                              onTap: _minutes < SleepTimerSheet.maxCustomMinutes
+                                  ? () => _adjustMinutes(
+                                      SleepTimerSheet.fineStepMinutes,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: 6),
+                            _StepButton(
+                              buttonKey: const Key('sleep-timer-coarse-inc'),
+                              icon: Icons.keyboard_double_arrow_right_rounded,
+                              stepLabel: '+20',
+                              tooltip: '增加 20 分钟',
+                              onTap: _minutes < SleepTimerSheet.maxCustomMinutes
+                                  ? () => _adjustMinutes(
+                                      SleepTimerSheet.coarseStepMinutes,
+                                    )
+                                  : null,
+                            ),
+                          ],
                         ),
-                        child: const Text('开始倒计时'),
+                        const SizedBox(height: 10),
+                        FilledButton(
+                          key: const Key('sleep-timer-apply'),
+                          onPressed: () =>
+                              _applyDuration(context, controller, settings),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(40),
+                          ),
+                          child: const Text('开始倒计时'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _SleepActionGroup(
+                    children: [
+                      _SleepActionTile(
+                        key: const Key('sleep-timer-end-of-track'),
+                        icon: Icons.playlist_play_rounded,
+                        title: '播完当前曲目',
+                        selected: sleep.mode == SleepTimerMode.endOfTrack,
+                        onTap: () =>
+                            _selectEndOfTrack(context, controller, settings),
+                      ),
+                      Divider(height: 1, color: colors.sheetDivider),
+                      _SleepActionTile(
+                        key: const Key('sleep-timer-off'),
+                        icon: Icons.timer_off_rounded,
+                        title: '关闭睡眠',
+                        selected: sleep.mode == SleepTimerMode.off,
+                        onTap: () => _turnOff(context, controller),
                       ),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _SleepActionGroup(
-                  children: [
-                    _SleepActionTile(
-                      key: const Key('sleep-timer-end-of-track'),
-                      icon: Icons.playlist_play_rounded,
-                      title: '播完当前曲目',
-                      selected: sleep.mode == SleepTimerMode.endOfTrack,
-                      onTap: () =>
-                          _selectEndOfTrack(context, controller, settings),
+                const SizedBox(height: 2),
+                SwitchListTile(
+                  key: const Key('sleep-timer-fade'),
+                  contentPadding: const EdgeInsets.fromLTRB(20, 2, 12, 0),
+                  dense: true,
+                  value: settings.sleepFadeOut,
+                  onChanged: (value) =>
+                      _setFadeOut(controller, settings, sleep, value),
+                  title: Text(
+                    '淡出后暂停',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.foreground,
+                      fontSize: 14,
                     ),
-                    Divider(
-                      height: 1,
-                      color: Colors.white.withValues(alpha: 0.08),
+                  ),
+                  subtitle: Text(
+                    '最后 2 秒音量渐弱',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.foregroundSubtle,
                     ),
-                    _SleepActionTile(
-                      key: const Key('sleep-timer-off'),
-                      icon: Icons.timer_off_rounded,
-                      title: '关闭睡眠',
-                      selected: sleep.mode == SleepTimerMode.off,
-                      onTap: () => _turnOff(context, controller),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 2),
-              SwitchListTile(
-                key: const Key('sleep-timer-fade'),
-                contentPadding: const EdgeInsets.fromLTRB(20, 2, 12, 0),
-                dense: true,
-                value: settings.sleepFadeOut,
-                onChanged: (value) =>
-                    _setFadeOut(controller, settings, sleep, value),
-                title: Text(
-                  '淡出后暂停',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: Colors.white,
-                    fontSize: 14,
                   ),
                 ),
-                subtitle: Text(
-                  '最后 2 秒音量渐弱',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: Colors.white38,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -411,13 +416,14 @@ class _StepButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = PlayerColors.of(context);
     final enabled = onTap != null;
-    final fg = enabled ? Colors.white : Colors.white24;
+    final fg = enabled ? colors.foreground : colors.foregroundDisabled;
     return Tooltip(
       message: tooltip,
       child: Material(
         key: buttonKey,
-        color: Colors.white.withValues(alpha: enabled ? 0.09 : 0.03),
+        color: colors.stepButtonFill(enabled),
         borderRadius: AppRadius.radiusMd,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -435,7 +441,9 @@ class _StepButton extends StatelessWidget {
                     fontSize: 10,
                     height: 1.1,
                     fontWeight: FontWeight.w600,
-                    color: enabled ? Colors.white70 : Colors.white24,
+                    color: enabled
+                        ? colors.foregroundSecondary
+                        : colors.foregroundDisabled,
                   ),
                 ),
               ],
@@ -456,6 +464,7 @@ class _SleepTimerStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = PlayerColors.of(context);
     final endOfTrack = sleep.mode == SleepTimerMode.endOfTrack;
     final endsAt = sleep.endsAt;
     final detail = endOfTrack
@@ -489,14 +498,14 @@ class _SleepTimerStatus extends StatelessWidget {
                 Text(
                   endOfTrack ? '播完当前曲目' : '剩余 ${sleep.label}',
                   style: theme.textTheme.titleSmall?.copyWith(
-                    color: Colors.white,
+                    color: colors.foreground,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   detail,
                   style: theme.textTheme.labelSmall?.copyWith(
-                    color: Colors.white54,
+                    color: colors.foregroundSoft,
                   ),
                 ),
               ],
@@ -516,11 +525,12 @@ class _SleepActionGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = PlayerColors.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
+        color: colors.sheetSurfaceBg,
         borderRadius: AppRadius.radiusLg,
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        border: Border.all(color: colors.sheetSurfaceBorder),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -550,7 +560,10 @@ class _SleepActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = selected ? theme.colorScheme.primary : Colors.white70;
+    final colors = PlayerColors.of(context);
+    final color = selected
+        ? theme.colorScheme.primary
+        : colors.foregroundSecondary;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -563,7 +576,7 @@ class _SleepActionTile extends StatelessWidget {
               child: Text(
                 title,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: Colors.white,
+                  color: colors.foreground,
                   fontSize: 14,
                 ),
               ),

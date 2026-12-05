@@ -139,123 +139,133 @@ class _LyricSourceSheetState extends State<_LyricSourceSheet> {
     // 顶部 drag handle 由全局 BottomSheetThemeData.showDragHandle 提供，这里不再自绘。
     return SafeArea(
       top: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 6, 8, 0),
-            child: Row(
-              children: [
-                Text('选择字幕', style: theme.textTheme.titleMedium),
-                const Spacer(),
-                IconButton(
-                  key: const Key('lyric-source-close'),
-                  tooltip: '关闭',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.86,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, 8, 0),
+                child: Row(
+                  children: [
+                    Text('选择字幕', style: theme.textTheme.titleMedium),
+                    const Spacer(),
+                    IconButton(
+                      key: const Key('lyric-source-close'),
+                      tooltip: '关闭',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              FutureBuilder<List<LyricSource>>(
+                future: _sourcesFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 28),
+                      child: Center(
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                    );
+                  }
+                  final available =
+                      snapshot.data ?? const <LyricSource>[LyricSource.none];
+                  final hasTranslation =
+                      (meta?.hasTranslations ?? false) ||
+                      available.contains(LyricSource.asrTranslated);
+                  final hasOriginal =
+                      available.contains(LyricSource.asr) || meta != null;
+                  final translationAvailable = asr.lyricsTranslator != null;
+                  final translating =
+                      job?.translationStatus == AsrTranslationStatus.running;
+                  final visible = <LyricSource>[
+                    if (available.contains(LyricSource.subtitle))
+                      LyricSource.subtitle,
+                    if (available.contains(LyricSource.asr)) LyricSource.asr,
+                    if (available.contains(LyricSource.asrTranslated))
+                      LyricSource.asrTranslated,
+                    if (available.contains(LyricSource.none)) LyricSource.none,
+                  ];
+                  final current = widget.controller.lyricSource;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final source in visible)
+                        _SourceTile(
+                          source: source,
+                          label: _sourceLabel(source, meta),
+                          selected: current == source,
+                          onTap: () => _select(source),
+                        ),
+                      if (visible.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 14,
+                          ),
+                          child: Text('当前曲目暂无可用字幕'),
+                        ),
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const Key('lyric-source-generate-asr'),
+                        enabled: widget.controller.current != null,
+                        onTap: widget.controller.current == null
+                            ? null
+                            : () =>
+                                  Navigator.of(context)
+                                      .pop(_LyricSourceAction.generateAsr),
+                        leading: const Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 22,
+                        ),
+                        title: const Text('生成 ASR 歌词'),
+                        subtitle: const Text('为当前曲目基于音频生成字幕'),
+                      ),
+                      if (hasOriginal && translationAvailable)
+                        ListTile(
+                          key: const Key('lyric-source-translate'),
+                          enabled: !translating && track != null,
+                          onTap: translating || track == null
+                              ? null
+                              : () =>
+                                    Navigator.of(context)
+                                        .pop(_LyricSourceAction.translateAsr),
+                          leading: Icon(
+                            hasTranslation
+                                ? Icons.refresh_rounded
+                                : Icons.translate_rounded,
+                            size: 22,
+                          ),
+                          title: Text(
+                            translating
+                                ? '翻译中…'
+                                : hasTranslation
+                                ? '重新翻译 ASR 歌词'
+                                : '翻译 ASR 歌词到 ${_translationTargetLabel(asr)}',
+                          ),
+                          subtitle: Text(
+                            hasTranslation
+                                ? '已生成译文歌词，可重新翻译'
+                                : '生成语言标注的译文歌词，可在上方来源中切换',
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                    ],
+                  );
+                },
+              ),
+            ],
           ),
-          FutureBuilder<List<LyricSource>>(
-            future: _sourcesFuture,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 28),
-                  child: Center(
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                );
-              }
-              final available =
-                  snapshot.data ?? const <LyricSource>[LyricSource.none];
-              final hasTranslation =
-                  (meta?.hasTranslations ?? false) ||
-                  available.contains(LyricSource.asrTranslated);
-              final hasOriginal =
-                  available.contains(LyricSource.asr) || meta != null;
-              final translationAvailable = asr.lyricsTranslator != null;
-              final translating =
-                  job?.translationStatus == AsrTranslationStatus.running;
-              final visible = <LyricSource>[
-                if (available.contains(LyricSource.subtitle))
-                  LyricSource.subtitle,
-                if (available.contains(LyricSource.asr)) LyricSource.asr,
-                if (available.contains(LyricSource.asrTranslated))
-                  LyricSource.asrTranslated,
-                if (available.contains(LyricSource.none)) LyricSource.none,
-              ];
-              final current = widget.controller.lyricSource;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final source in visible)
-                    _SourceTile(
-                      source: source,
-                      label: _sourceLabel(source, meta),
-                      selected: current == source,
-                      onTap: () => _select(source),
-                    ),
-                  if (visible.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 14,
-                      ),
-                      child: Text('当前曲目暂无可用字幕'),
-                    ),
-                  const Divider(height: 1),
-                  ListTile(
-                    key: const Key('lyric-source-generate-asr'),
-                    enabled: widget.controller.current != null,
-                    onTap: widget.controller.current == null
-                        ? null
-                        : () =>
-                              Navigator.of(context)
-                                  .pop(_LyricSourceAction.generateAsr),
-                    leading: const Icon(Icons.auto_awesome_rounded, size: 22),
-                    title: const Text('生成 ASR 歌词'),
-                    subtitle: const Text('为当前曲目基于音频生成字幕'),
-                  ),
-                  if (hasOriginal && translationAvailable)
-                    ListTile(
-                      key: const Key('lyric-source-translate'),
-                      enabled: !translating && track != null,
-                      onTap: translating || track == null
-                          ? null
-                          : () =>
-                                Navigator.of(context)
-                                    .pop(_LyricSourceAction.translateAsr),
-                      leading: Icon(
-                        hasTranslation
-                            ? Icons.refresh_rounded
-                            : Icons.translate_rounded,
-                        size: 22,
-                      ),
-                      title: Text(
-                        translating
-                            ? '翻译中…'
-                            : hasTranslation
-                            ? '重新翻译 ASR 歌词'
-                            : '翻译 ASR 歌词到 ${_translationTargetLabel(asr)}',
-                      ),
-                      subtitle: Text(
-                        hasTranslation
-                            ? '已生成译文歌词，可重新翻译'
-                            : '生成语言标注的译文歌词，可在上方来源中切换',
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                ],
-              );
-            },
-          ),
-        ],
+        ),
       ),
     );
   }

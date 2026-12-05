@@ -179,7 +179,7 @@ LRC/SRT/meta/raw）。上传来源由 `AsrUploadSourceResolver` 决定：
 - Widget 测试：`TestHarness` 注入 fake API、fake 播放控制器、可注入 store。
 - 约束：widget 测试运行在 fake async 中，**禁止在 testWidgets 里 await 真实数据库 I/O**；
   DAO 操作在 `setUp` 或 `tester.runAsync` 中完成，UI 写操作保持 fire-and-forget。
-- 当前总量：**932 个用例**（2026-12-01，73 测试文件；含欢迎引导 8 用例、返回键层级 10 用例、播放页下滑透出下层回归、UI 布局/性能专项回归 13 用例与声道合并 4 用例）；门禁 `flutter analyze --no-fatal-infos` 0 error/warning + `flutter test`（默认字体与 `KIKOE_TEST_SKIP_FONTS=1` 均全绿，见 `QA.md`）。
+- 当前总量：**895 个用例**（2026-12-05，65 测试文件：38 单元/服务文件 648 用例 + 27 widget 文件 247 用例；含欢迎引导 8 用例、返回键层级 10 用例、播放页下滑透出下层回归、UI 布局/性能专项回归、声道合并、以及播放页深浅双模式/手机端沉浸横屏与方向切换/沉浸式系统栏/`360×800` 防溢出回归）；门禁 `flutter analyze --no-fatal-infos` 0 error/warning + `flutter test` 全绿（默认使用 `flutter_test` 内置字体与 CI 一致，见 `QA.md`），Android Kotlin 变更通过 `:app:compileDebugKotlin` 校验。
 - 新增行为必须有回归测试；布局修复补窄屏/大字体场景；widget 测试禁止真实网络/DB。
 - 详见 [QA](QA.md) 的测试矩阵与轮次验收记录。
 
@@ -191,6 +191,6 @@ LRC/SRT/meta/raw）。上传来源由 `AsrUploadSourceResolver` 决定：
 | 新持久化实体 | `AppDatabase` schema + `lib/core/db/daos/` |
 | 新页面 | `lib/ui/<模块>/` + `AppRoutes` |
 | 新上传来源 | `AsrUploadSourceResolver` / `AsrDirectUrlRules` + 测试 |
-| 新播放能力 | `PlaybackController` 抽象 + 实现 + fake |
+| 新播放能力 | `PlaybackController` 抽象 + 实现 + fake；深浅/横屏/系统栏见 `player_colors.dart`、`player_system_ui.dart` 与 `MainActivity.kt` |
 | 新翻译/ASR 渠道 | 现有接口（`TranslationApi`、`WholeSegmentTranslationApi`、`AsrFiletransApi`）实现 |
 | 新文档 scope | `LocalJsonStore(scope)` + `docs/DB_SCHEMA.md` 登记 |

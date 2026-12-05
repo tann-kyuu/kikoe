@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kikoe/core/theme/glass.dart';
 import 'package:kikoe/core/utils/lyric_key.dart';
@@ -14,9 +15,11 @@ import 'package:kikoe/ui/asr/asr_sheet.dart';
 import 'package:kikoe/ui/common/marquee_text.dart';
 import 'package:kikoe/ui/navigation/app_routes.dart';
 import 'package:kikoe/ui/player/lyric_source_sheet.dart';
+import 'package:kikoe/ui/player/player_colors.dart';
 import 'package:kikoe/ui/player/player_common.dart';
 import 'package:kikoe/ui/player/player_cover_area.dart';
 import 'package:kikoe/ui/player/player_page.dart';
+import 'package:kikoe/ui/player/player_system_ui.dart';
 import 'package:kikoe/ui/shell/app_shell.dart';
 import 'package:kikoe/ui/work/work_detail_page.dart';
 
@@ -80,6 +83,7 @@ void main() {
     WidgetTester tester, {
     double width = 390,
     double height = 844,
+    ThemeMode themeMode = ThemeMode.light,
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1.0;
@@ -87,7 +91,9 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(harness.app(const PlayerPage()));
+    await tester.pumpWidget(
+      harness.app(const PlayerPage(), themeMode: themeMode),
+    );
     await pumpFrames(tester, count: 8);
     await settleRealAsync(tester, ms: 60);
     await pumpFrames(tester, count: 4);
@@ -980,32 +986,64 @@ void main() {
     expect(find.byKey(const Key('player-cover')), findsOneWidget);
   });
 
-  testWidgets('播放列表按钮高亮：同宽占位、白色圆 + 图标反色，前后控件不位移', (tester) async {
-    harness.playback.seedPlayingTrack();
-    await pumpPlayer(tester);
+  testWidgets('播放列表按钮高亮：同宽占位、主色圆 + 图标反色，前后控件不位移（深/浅双模式）', (tester) async {
+    Future<void> verifyMode(ThemeMode themeMode) async {
+      harness.playback.seedPlayingTrack();
+      await pumpPlayer(tester, themeMode: themeMode);
 
-    final queueFinder = find.byKey(const Key('player-queue'));
-    final nextFinder = find.byKey(const Key('player-next'));
-    final inactiveRect = tester.getRect(queueFinder);
-    final nextRect = tester.getRect(nextFinder);
-    final inactiveIcon = tester.widget<Icon>(
-      find.descendant(of: queueFinder, matching: find.byType(Icon)),
-    );
+      final queueFinder = find.byKey(const Key('player-queue'));
+      final nextFinder = find.byKey(const Key('player-next'));
+      final inactiveRect = tester.getRect(queueFinder);
+      final nextRect = tester.getRect(nextFinder);
+      final inactiveIcon = tester.widget<Icon>(
+        find.descendant(of: queueFinder, matching: find.byType(Icon)),
+      );
 
-    await tester.tap(queueFinder);
-    await pumpFrames(tester, count: 6);
-    final activeQueueFinder = find.byKey(const Key('player-queue'));
-    expect(tester.getRect(activeQueueFinder), inactiveRect);
-    expect(tester.getRect(nextFinder), nextRect);
-    final activeIcon = tester.widget<Icon>(
-      find.descendant(of: activeQueueFinder, matching: find.byType(Icon)),
-    );
-    expect(activeIcon.color, Colors.black);
-    expect(inactiveIcon.color, isNot(Colors.black));
+      await tester.tap(queueFinder);
+      await pumpFrames(tester, count: 6);
+      final activeQueueFinder = find.byKey(const Key('player-queue'));
+      expect(tester.getRect(activeQueueFinder), inactiveRect);
+      expect(tester.getRect(nextFinder), nextRect);
+      final activeIcon = tester.widget<Icon>(
+        find.descendant(of: activeQueueFinder, matching: find.byType(Icon)),
+      );
+      final activeContainer = tester
+          .widgetList<Container>(
+            find.descendant(
+              of: activeQueueFinder,
+              matching: find.byType(Container),
+            ),
+          )
+          .where(
+            (c) =>
+                c.decoration is BoxDecoration &&
+                (c.decoration! as BoxDecoration).shape == BoxShape.circle,
+          )
+          .single;
+      final scheme = Theme.of(tester.element(activeQueueFinder)).colorScheme;
+      final expectedActiveIcon = themeMode == ThemeMode.dark
+          ? Colors.black
+          : scheme.surface;
+      final expectedActiveFill = themeMode == ThemeMode.dark
+          ? Colors.white
+          : scheme.onSurface;
+      expect(
+        (activeContainer.decoration! as BoxDecoration).color,
+        expectedActiveFill,
+      );
+      expect(activeIcon.color, expectedActiveIcon);
+      expect(inactiveIcon.color, isNot(expectedActiveIcon));
 
-    await tester.tap(find.byKey(const Key('player-queue-close')));
-    await pumpFrames(tester, count: 6);
-    expect(tester.getRect(find.byKey(const Key('player-queue'))), inactiveRect);
+      await tester.tap(find.byKey(const Key('player-queue-close')));
+      await pumpFrames(tester, count: 6);
+      expect(
+        tester.getRect(find.byKey(const Key('player-queue'))),
+        inactiveRect,
+      );
+    }
+
+    await verifyMode(ThemeMode.dark);
+    await verifyMode(ThemeMode.light);
   });
 
   testWidgets('播放列表项菜单：下一首 / 上移 / 下移 / 从队列移除', (tester) async {
@@ -1979,5 +2017,697 @@ void main() {
     expect(find.byKey(const Key('player-mono-channel')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('播放页浅色与深色模式自适应配色、模糊渐变背景、歌词与更多菜单毛玻璃及降级', (tester) async {
+    Future<void> verifyMode(ThemeMode mode) async {
+      final isDark = mode == ThemeMode.dark;
+      harness.playback.seedPlayingTrack();
+      await pumpPlayer(tester, themeMode: mode);
+
+      final backFinder = find.byKey(const Key('player-back'));
+      final backContext = tester.element(backFinder);
+      final theme = Theme.of(backContext);
+      expect(theme.brightness, isDark ? Brightness.dark : Brightness.light);
+      final colors = PlayerColors.of(backContext);
+
+      final scaffold = tester.widget<Scaffold>(
+        find.ancestor(of: backFinder, matching: find.byType(Scaffold)).first,
+      );
+      expect(scaffold.backgroundColor, colors.scaffoldBackground);
+
+      final gradientBox = tester.widget<DecoratedBox>(
+        find.descendant(
+          of: find.byType(PlayerBackground),
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      final gradient =
+          (gradientBox.decoration as BoxDecoration).gradient! as LinearGradient;
+      expect(gradient.colors, colors.backgroundGradientColors);
+
+      final titleText = tester.widget<Text>(
+        find
+            .descendant(
+              of: find.byKey(const Key('player-track-title')),
+              matching: find.byType(Text),
+            )
+            .first,
+      );
+      expect(titleText.style?.color, colors.foreground);
+
+      final playCircle = tester
+          .widgetList<Container>(
+            find.descendant(
+              of: find.byKey(const Key('player-play-pause')),
+              matching: find.byType(Container),
+            ),
+          )
+          .where(
+            (c) =>
+                c.decoration is BoxDecoration &&
+                (c.decoration! as BoxDecoration).shape == BoxShape.circle,
+          )
+          .single;
+      expect(
+        (playCircle.decoration! as BoxDecoration).color,
+        colors.playButtonFill,
+      );
+      final playIcon = tester.widget<Icon>(
+        find.descendant(
+          of: find.byKey(const Key('player-play-pause')),
+          matching: find.byType(Icon),
+        ),
+      );
+      expect(playIcon.color, colors.playButtonIcon);
+
+      // 更多菜单响应深/浅毛玻璃与关闭毛玻璃降级。
+      AppEffects.glassEnabled = true;
+      addTearDown(() => AppEffects.glassEnabled = true);
+      await tester.tap(find.byKey(const Key('player-more')));
+      await pumpFrames(tester, count: 6);
+
+      final menuFinder = find.byKey(const Key('player-more-menu'));
+      final glass = tester.widget<GlassContainer>(menuFinder);
+      expect(glass.tint, colors.moreMenuTint);
+      expect(glass.fallbackTint, colors.moreMenuFallback);
+      expect(
+        find.descendant(of: menuFinder, matching: find.byType(BackdropFilter)),
+        findsOneWidget,
+      );
+
+      AppEffects.glassEnabled = false;
+      await pumpFrames(tester, count: 4);
+      expect(
+        find.descendant(of: menuFinder, matching: find.byType(BackdropFilter)),
+        findsNothing,
+      );
+
+      // 关闭更多菜单，再进入歌词模式验证前景色随明暗模式切换。
+      Navigator.of(tester.element(menuFinder)).pop();
+      await pumpFrames(tester, count: 6);
+      AppEffects.glassEnabled = true;
+
+      await enterLyricsMode(tester);
+      expect(find.byKey(const Key('lyrics-fullscreen')), findsOneWidget);
+      final lyricsBack = tester.widget<Icon>(
+        find.descendant(
+          of: find.byKey(const Key('lyrics-close')),
+          matching: find.byType(Icon),
+        ),
+      );
+      expect(lyricsBack.color, colors.foreground);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+
+    await verifyMode(ThemeMode.light);
+    await verifyMode(ThemeMode.dark);
+  });
+
+  testWidgets('浅色模式下从播放页打开选择字幕 / 睡眠模式 / 播放标记均使用浅色毛玻璃弹层', (tester) async {
+    harness.playback.seedPlayingTrack();
+    await pumpPlayer(tester, themeMode: ThemeMode.light);
+
+    await openLyricSourceSheet(tester);
+    final lyricClose = find.byKey(const Key('lyric-source-close'));
+    expect(lyricClose, findsOneWidget);
+    expect(Theme.of(tester.element(lyricClose)).brightness, Brightness.light);
+    await tester.tap(lyricClose);
+    await pumpFrames(tester, count: 6);
+
+    await tester.tap(find.byKey(const Key('player-sleep')));
+    await settleDialog(tester);
+    final sleepClose = find.byKey(const Key('sleep-timer-close'));
+    expect(sleepClose, findsOneWidget);
+    expect(Theme.of(tester.element(sleepClose)).brightness, Brightness.light);
+    await tester.tap(sleepClose);
+    await pumpFrames(tester, count: 6);
+
+    await tester.longPress(find.byKey(const Key('player-ab-loop')));
+    await settleDialog(tester);
+    final markerClose = find.byKey(const Key('marker-panel-close'));
+    expect(markerClose, findsOneWidget);
+    expect(Theme.of(tester.element(markerClose)).brightness, Brightness.light);
+    await tester.tap(markerClose);
+    await pumpFrames(tester, count: 6);
+  });
+
+  testWidgets(
+    '横屏无歌词分栏布局（640×360 / 844×390 / 1024×768）：左封面左底控制区、右栏顶部左对齐标题与三点同行且无溢出',
+    (tester) async {
+      harness.playback.seedPlayingTrack(withLyric: false);
+      const sizes = <(double, double, ThemeMode)>[
+        (640, 360, ThemeMode.light),
+        (844, 390, ThemeMode.dark),
+        (1024, 768, ThemeMode.light),
+      ];
+      for (final (width, height, mode) in sizes) {
+        await pumpPlayer(tester, width: width, height: height, themeMode: mode);
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '${width}x$height $mode',
+        );
+        expect(find.byKey(const Key('player-back')), findsNothing);
+        expect(find.byKey(const Key('player-more')), findsOneWidget);
+        expect(find.byKey(const Key('player-lyrics-preview')), findsNothing);
+        expect(find.byKey(const Key('lyrics-fullscreen')), findsNothing);
+
+        final coverRect = tester.getRect(find.byKey(const Key('player-cover')));
+        final titleRect = tester.getRect(
+          find.byKey(const Key('player-track-title')),
+        );
+        final controlsRect = tester.getRect(
+          find.byKey(const Key('player-bottom-controls')),
+        );
+        final moreRect = tester.getRect(find.byKey(const Key('player-more')));
+        final sleepRect = tester.getRect(find.byKey(const Key('player-sleep')));
+        final abRect = tester.getRect(find.byKey(const Key('player-ab-loop')));
+        final favoriteRect = tester.getRect(
+          find.byKey(const Key('player-favorite')),
+        );
+        final lyricSourceRect = tester.getRect(
+          find.byKey(const Key('player-lyric-source')),
+        );
+        final workDetailRect = tester.getRect(
+          find.byKey(const Key('player-work-detail')),
+        );
+        final titleWidget = tester.widget<Text>(
+          find
+              .descendant(
+                of: find.byKey(const Key('player-track-title')),
+                matching: find.byType(Text),
+              )
+              .first,
+        );
+        expect(titleWidget.textAlign, TextAlign.left);
+        expect(titleRect.left, greaterThanOrEqualTo(coverRect.right));
+        expect(moreRect.left, greaterThanOrEqualTo(titleRect.right - 1));
+        expect((moreRect.top - titleRect.top).abs(), lessThanOrEqualTo(12));
+        expect(controlsRect.top, greaterThanOrEqualTo(coverRect.bottom - 1));
+        expect(controlsRect.right, lessThanOrEqualTo(titleRect.left));
+        // 功能按钮竖排放在右下，与三点按钮在同一列。
+        expect(
+          (moreRect.center.dx - sleepRect.center.dx).abs(),
+          lessThanOrEqualTo(1),
+        );
+        expect(
+          (sleepRect.center.dx - workDetailRect.center.dx).abs(),
+          lessThanOrEqualTo(1),
+        );
+        expect(moreRect.bottom, lessThan(sleepRect.top));
+        expect(sleepRect.bottom, lessThan(abRect.top));
+        expect(abRect.bottom, lessThan(favoriteRect.top));
+        expect(favoriteRect.bottom, lessThan(lyricSourceRect.top));
+        expect(lyricSourceRect.bottom, lessThan(workDetailRect.top));
+        expect(workDetailRect.left, greaterThanOrEqualTo(titleRect.right - 1));
+      }
+    },
+  );
+
+  testWidgets(
+    '横屏有歌词分栏布局（640×360 / 844×390 / 1280×800）：左封面左底控制区、右顶部左对齐标题与三点同行、右下方全屏歌词且支持挖孔R角避让',
+    (tester) async {
+      harness.playback.seedPlayingTrack();
+      for (final (width, height) in const [
+        (640.0, 360.0),
+        (844.0, 390.0),
+        (1280.0, 800.0),
+      ]) {
+        await pumpPlayer(
+          tester,
+          width: width,
+          height: height,
+          themeMode: ThemeMode.light,
+        );
+        expect(tester.takeException(), isNull, reason: '${width}x$height');
+        expect(find.byKey(const Key('player-back')), findsNothing);
+        expect(find.byKey(const Key('lyrics-fullscreen')), findsOneWidget);
+        expect(find.byKey(const Key('player-lyrics-preview')), findsNothing);
+
+        final coverRect = tester.getRect(find.byKey(const Key('player-cover')));
+        final titleRect = tester.getRect(
+          find.byKey(const Key('player-track-title')),
+        );
+        final lyricsRect = tester.getRect(
+          find.byKey(const Key('lyrics-fullscreen')),
+        );
+        final firstLyricTextRect = tester.getRect(
+          find
+              .descendant(
+                of: find.byKey(const Key('lyrics-line-0')),
+                matching: find.byType(Text),
+              )
+              .first,
+        );
+        final controlsRect = tester.getRect(
+          find.byKey(const Key('player-bottom-controls')),
+        );
+        final moreRect = tester.getRect(find.byKey(const Key('player-more')));
+        final sleepRect = tester.getRect(find.byKey(const Key('player-sleep')));
+        final workDetailRect = tester.getRect(
+          find.byKey(const Key('player-work-detail')),
+        );
+        expect(titleRect.left, greaterThan(coverRect.right));
+        expect(
+          (titleRect.left - firstLyricTextRect.left).abs(),
+          lessThanOrEqualTo(1.5),
+        );
+        expect(moreRect.left, greaterThanOrEqualTo(titleRect.right - 1));
+        expect((moreRect.top - titleRect.top).abs(), lessThanOrEqualTo(12));
+        expect(lyricsRect.left, greaterThan(coverRect.right));
+        expect(lyricsRect.top, greaterThanOrEqualTo(titleRect.bottom - 1));
+        expect(controlsRect.top, greaterThanOrEqualTo(coverRect.bottom - 1));
+        expect(controlsRect.right, lessThanOrEqualTo(lyricsRect.left));
+        expect(
+          (moreRect.center.dx - sleepRect.center.dx).abs(),
+          lessThanOrEqualTo(1),
+        );
+        expect(sleepRect.bottom, lessThan(workDetailRect.top));
+        expect(workDetailRect.left, greaterThanOrEqualTo(lyricsRect.right - 1));
+      }
+
+      // 模拟左侧摄像头挖孔与全面屏 R 角死区避让（844×390）。
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      await tester.pumpWidget(
+        harness.app(
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(padding: const EdgeInsets.only(left: 42)),
+              child: const PlayerPage(),
+            ),
+          ),
+          themeMode: ThemeMode.light,
+        ),
+      );
+      await pumpFrames(tester, count: 8);
+      await settleRealAsync(tester, ms: 60);
+      await drainImageCacheTimers(tester);
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getRect(find.byKey(const Key('player-cover'))).left,
+        greaterThanOrEqualTo(42),
+      );
+      expect(
+        tester.getRect(find.byKey(const Key('player-more'))).right,
+        lessThanOrEqualTo(844 - 28),
+      );
+
+      // 交互检查：在 844×390 点击歌词行可跳转；关闭字幕后实时切换为无歌词右栏。
+      await pumpPlayer(
+        tester,
+        width: 844,
+        height: 390,
+        themeMode: ThemeMode.light,
+      );
+      harness.playback.calls.clear();
+      await tester.tap(find.byKey(const Key('lyrics-line-1')));
+      await pumpFrames(tester, count: 4);
+      expect(harness.playback.calls.any((c) => c.startsWith('seek:')), isTrue);
+
+      await openLyricSourceSheet(tester);
+      await tester.tap(find.byKey(const Key('lyric-source-none')));
+      await pumpFrames(tester, count: 16);
+      expect(find.byKey(const Key('lyrics-fullscreen')), findsNothing);
+      final coverRect = tester.getRect(find.byKey(const Key('player-cover')));
+      final titleRect = tester.getRect(
+        find.byKey(const Key('player-track-title')),
+      );
+      expect(titleRect.left, greaterThanOrEqualTo(coverRect.right));
+    },
+  );
+
+  testWidgets('横屏播放列表（640×360 / 844×390）保持左封面与控制区、右顶标题/三点不变，仅替换右栏歌词', (
+    tester,
+  ) async {
+    for (final (width, height) in const [(640.0, 360.0), (844.0, 390.0)]) {
+      harness.playback.seedPlayingTrack();
+      await pumpPlayer(
+        tester,
+        width: width,
+        height: height,
+        themeMode: ThemeMode.light,
+      );
+
+      final coverBefore = tester.getRect(find.byKey(const Key('player-cover')));
+      final controlsBefore = tester.getRect(
+        find.byKey(const Key('player-bottom-controls')),
+      );
+      final titleBefore = tester.getRect(
+        find.byKey(const Key('player-track-title')),
+      );
+      final moreBefore = tester.getRect(find.byKey(const Key('player-more')));
+      final sleepBefore = tester.getRect(find.byKey(const Key('player-sleep')));
+
+      await tester.tap(find.byKey(const Key('player-queue')));
+      await pumpFrames(tester, count: 8);
+      expect(tester.takeException(), isNull, reason: '${width}x$height queue');
+
+      // 左封面与左底控制区、右顶部标题/三点与右底竖排功能按钮保持不变；右侧标题下方替换为播放列表。
+      expect(
+        tester.getRect(find.byKey(const Key('player-cover'))),
+        coverBefore,
+      );
+      expect(
+        tester.getRect(find.byKey(const Key('player-bottom-controls'))),
+        controlsBefore,
+      );
+      expect(
+        tester.getRect(find.byKey(const Key('player-track-title'))),
+        titleBefore,
+      );
+      expect(tester.getRect(find.byKey(const Key('player-more'))), moreBefore);
+      expect(
+        tester.getRect(find.byKey(const Key('player-sleep'))),
+        sleepBefore,
+      );
+      expect(find.byKey(const Key('lyrics-fullscreen')), findsNothing);
+      expect(find.byKey(const Key('player-queue-list')), findsOneWidget);
+      expect(find.textContaining('当前播放队列 · 3 首'), findsOneWidget);
+      expect(find.byKey(const Key('player-queue-mode')), findsOneWidget);
+
+      final queueRect = tester.getRect(
+        find.byKey(const Key('player-queue-list')),
+      );
+      expect(queueRect.left, greaterThan(coverBefore.right));
+      expect(queueRect.top, greaterThanOrEqualTo(titleBefore.bottom - 1));
+
+      await tester.tap(find.byKey(const Key('player-queue-close')));
+      await pumpFrames(tester, count: 8);
+      expect(find.byKey(const Key('player-queue-list')), findsNothing);
+      expect(find.byKey(const Key('lyrics-fullscreen')), findsOneWidget);
+      expect(find.byKey(const Key('player-bottom-controls')), findsOneWidget);
+    }
+
+    // 无歌词状态下进入队列同样保留左封面与右顶标题、右侧显示列表；清空后左右均正常显示空态。
+    harness.playback.seedPlayingTrack(withLyric: false);
+    await pumpPlayer(
+      tester,
+      width: 640,
+      height: 360,
+      themeMode: ThemeMode.light,
+    );
+    await tester.tap(find.byKey(const Key('player-queue')));
+    await pumpFrames(tester, count: 8);
+    expect(find.byKey(const Key('player-cover')), findsOneWidget);
+    expect(find.byKey(const Key('player-track-title')), findsOneWidget);
+    expect(find.byKey(const Key('player-queue-list')), findsOneWidget);
+
+    await harness.playback.clearQueue();
+    await pumpFrames(tester, count: 6);
+    expect(find.text('暂无播放内容'), findsOneWidget);
+    expect(find.textContaining('队列是空的'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('极端横屏（480×320 + 1.8x 字号 + 合并声道 + 长标题）及横屏弹层均无溢出', (tester) async {
+    tester.view.physicalSize = const Size(480, 320);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    harness.playback.seedPlayingTrack(
+      track: TestData.playbackTrack(
+        title: '01 超长音轨文件标题测试用于验证极端窄矮横屏双栏布局下不发生任何文本与控件溢出.flac',
+      ),
+    );
+    harness.playback.seed(
+      currentWork: TestData.work(
+        0,
+        title: '【极致音质】超长作品名称在极端窄矮横屏且 1.8 倍大字号下的自适应换行表现测试',
+      ),
+    );
+    await harness.playback.setMonoChannelEnabled(true);
+    await tester.pumpWidget(
+      harness.app(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.8)),
+            child: const PlayerPage(),
+          ),
+        ),
+        themeMode: ThemeMode.light,
+      ),
+    );
+    await pumpFrames(tester, count: 8);
+    await settleRealAsync(tester, ms: 60);
+    await pumpFrames(tester, count: 4);
+    await drainImageCacheTimers(tester);
+
+    expect(find.byKey(const Key('player-mono-channel')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // 640×360 横屏下验证「更多 → 倍速」浅色毛玻璃弹层与「音质与缓存」弹窗可滚动无溢出。
+    await pumpPlayer(
+      tester,
+      width: 640,
+      height: 360,
+      themeMode: ThemeMode.light,
+    );
+    await tester.tap(find.byKey(const Key('player-more')));
+    await pumpFrames(tester, count: 6);
+    await tester.tap(find.byKey(const Key('player-more-speed')));
+    await settleDialog(tester);
+    final speedClose = find.byKey(const Key('player-speed-close'));
+    expect(speedClose, findsOneWidget);
+    expect(Theme.of(tester.element(speedClose)).brightness, Brightness.light);
+    final speedOption = find.text('1.5x');
+    await tester.ensureVisible(speedOption);
+    await tester.tap(speedOption);
+    await pumpFrames(tester, count: 6);
+    expect(harness.playback.speed, closeTo(1.5, 0.01));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('player-more')));
+    await pumpFrames(tester, count: 6);
+    await tester.tap(find.byKey(const Key('player-more-quality')));
+    await settleDialog(tester);
+    expect(find.text('音质与缓存'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await pumpFrames(tester, count: 6);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('横屏下系统返回先收起播放列表再直接退出播放页；垂直下滑可关闭播放页', (tester) async {
+    harness.playback.seedPlayingTrack();
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      harness.app(const _PlayerLauncher(), themeMode: ThemeMode.light),
+    );
+    await pumpFrames(tester, count: 4);
+    await openPlayerFromLauncher(tester);
+    expect(find.byType(PlayerPage), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('player-queue')));
+    await pumpFrames(tester, count: 6);
+    expect(find.byKey(const Key('player-queue-list')), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await pumpFrames(tester, count: 6);
+    expect(find.byKey(const Key('player-queue-list')), findsNothing);
+    expect(find.byType(PlayerPage), findsOneWidget);
+
+    // 横屏有歌词时不存在二级歌词层，再次系统返回应直接关闭播放页。
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await pumpFrames(tester, count: 4);
+    expect(find.byType(PlayerPage), findsNothing);
+    expect(find.byKey(const Key('open-player')), findsOneWidget);
+
+    // 真实路由在横屏下也支持垂直下滑关闭并透出下层页面。
+    await tester.pumpWidget(
+      harness.app(const _PlayerRouteLauncher(), themeMode: ThemeMode.light),
+    );
+    await pumpFrames(tester, count: 4);
+    await openPlayerFromRoute(tester);
+    expect(find.byType(PlayerPage), findsOneWidget);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('player-cover'))),
+    );
+    await gesture.moveBy(const Offset(0, 180));
+    await tester.pump();
+    expect(find.byKey(const Key('open-player-route')), findsOneWidget);
+    await gesture.up();
+    await pumpFrames(tester, count: 10);
+    await drainImageCacheTimers(tester);
+    expect(find.byType(PlayerPage), findsNothing);
+    expect(find.byKey(const Key('open-player-route')), findsOneWidget);
+  });
+
+  testWidgets('播放页横屏自动隐藏状态栏与导航栏，切回竖屏或退出播放页时恢复', (tester) async {
+    final calls = <bool>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      PlayerSystemUi.channel,
+      (call) async {
+        if (call.method == 'setImmersiveSystemBars') {
+          final args = call.arguments as Map<dynamic, dynamic>;
+          calls.add(args['immersive'] as bool);
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        PlayerSystemUi.channel,
+        null,
+      );
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    harness.playback.seedPlayingTrack();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+
+    await tester.pumpWidget(harness.app(const _PlayerLauncher()));
+    await pumpFrames(tester, count: 4);
+    await openPlayerFromLauncher(tester);
+    // 竖屏打开播放页：不启用沉浸式隐藏。
+    expect(calls, isEmpty);
+
+    // 旋转至横屏：自动请求隐藏状态栏与系统导航栏。
+    tester.view.physicalSize = const Size(844, 390);
+    await pumpFrames(tester, count: 6);
+    expect(calls, [true]);
+
+    // 旋转回竖屏：自动恢复系统栏。
+    tester.view.physicalSize = const Size(390, 844);
+    await pumpFrames(tester, count: 6);
+    expect(calls, [true, false]);
+
+    // 再次进入横屏后垂直下滑退出播放页：立即恢复系统栏，不影响首页/详情。
+    tester.view.physicalSize = const Size(844, 390);
+    await pumpFrames(tester, count: 6);
+    expect(calls, [true, false, true]);
+    expect(find.byKey(const Key('player-back')), findsNothing);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('player-cover'))),
+    );
+    await gesture.moveBy(const Offset(0, 180));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await pumpFrames(tester, count: 6);
+    await drainImageCacheTimers(tester);
+    expect(find.byType(PlayerPage), findsNothing);
+    expect(calls, [true, false, true, false]);
+
+    // 直接在横屏下打开播放页，系统返回退出时同样恢复系统栏。
+    await openPlayerFromLauncher(tester);
+    expect(calls, [true, false, true, false, true]);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await pumpFrames(tester, count: 4);
+    expect(find.byType(PlayerPage), findsNothing);
+    expect(calls, [true, false, true, false, true, false]);
+  });
+
+  testWidgets('竖屏 360×800（1080×2400 @ 3x）标准手机尺寸下主控件行无 14px 右侧溢出', (
+    tester,
+  ) async {
+    harness.playback.seedPlayingTrack();
+    await pumpPlayer(tester, width: 360, height: 800);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byKey(const Key('player-repeat'))).right,
+      lessThanOrEqualTo(360),
+    );
+
+    await pumpPlayer(tester, width: 320, height: 720);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byKey(const Key('player-repeat'))).right,
+      lessThanOrEqualTo(320),
+    );
+  });
+
+  testWidgets('三点菜单支持切换「横屏模式 / 竖屏模式」，退出播放页时恢复系统方向', (tester) async {
+    final orientationCalls = <List<String>>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          orientationCalls.add(
+            (call.arguments as List<dynamic>).cast<String>(),
+          );
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    harness.playback.seedPlayingTrack();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+
+    await tester.pumpWidget(harness.app(const _PlayerLauncher()));
+    await pumpFrames(tester, count: 4);
+    await openPlayerFromLauncher(tester);
+
+    // 竖屏时三点菜单显示「横屏模式」。
+    await tester.tap(find.byKey(const Key('player-more')));
+    await pumpFrames(tester, count: 6);
+    expect(find.text('横屏模式'), findsOneWidget);
+    expect(find.text('竖屏模式'), findsNothing);
+    await tester.tap(find.byKey(const Key('player-more-orientation')));
+    await pumpFrames(tester, count: 6);
+    expect(orientationCalls, [
+      <String>[
+        'DeviceOrientation.landscapeLeft',
+        'DeviceOrientation.landscapeRight',
+      ],
+    ]);
+
+    // 模拟设备旋转到横屏后，三点菜单显示「竖屏模式」，点击请求切回竖屏。
+    tester.view.physicalSize = const Size(844, 390);
+    await pumpFrames(tester, count: 6);
+    await tester.tap(find.byKey(const Key('player-more')));
+    await pumpFrames(tester, count: 6);
+    expect(find.text('竖屏模式'), findsOneWidget);
+    expect(find.text('横屏模式'), findsNothing);
+    await tester.tap(find.byKey(const Key('player-more-orientation')));
+    await pumpFrames(tester, count: 6);
+    expect(orientationCalls, [
+      <String>[
+        'DeviceOrientation.landscapeLeft',
+        'DeviceOrientation.landscapeRight',
+      ],
+      <String>['DeviceOrientation.portraitUp'],
+    ]);
+
+    // 退出播放页后自动清空方向锁定，恢复跟随系统旋转。
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await pumpFrames(tester, count: 4);
+    expect(find.byType(PlayerPage), findsNothing);
+    expect(orientationCalls.last, isEmpty);
   });
 }

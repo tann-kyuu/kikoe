@@ -11,7 +11,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kikoe/core/theme/app_theme.dart';
+import 'package:kikoe/core/theme/glass.dart';
 import 'package:kikoe/ui/common/pill_widgets.dart';
+import 'package:kikoe/ui/player/player_colors.dart';
 
 /// 相对亮度（WCAG 2.x）。
 double _luminance(Color color) {
@@ -170,5 +172,68 @@ void main() {
       tester.widget<Text>(find.text('最新')).style!.color,
       scheme.onPrimaryContainer,
     );
+  });
+
+  test('PlayerColors 在浅色与深色模式下保持足够可读对比度', () {
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      final isDark = mode == ThemeMode.dark;
+      final theme = isDark ? AppTheme.dark() : AppTheme.light();
+      final colors = PlayerColors(isDark: isDark, scheme: theme.colorScheme);
+      final midCoverBg = Color.alphaBlend(
+        colors.backgroundGradientColors[1],
+        isDark ? Colors.white : Colors.black,
+      );
+      final testedBackgrounds = <Color>[
+        colors.scaffoldBackground,
+        midCoverBg,
+        if (!isDark)
+          Color.alphaBlend(colors.backgroundGradientColors.first, Colors.black),
+      ];
+
+      for (final bg in testedBackgrounds) {
+        expect(
+          _contrast(colors.foreground, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: '$mode foreground on $bg',
+        );
+        expect(
+          _contrast(Color.alphaBlend(colors.foregroundMuted, bg), bg),
+          greaterThanOrEqualTo(4.5),
+          reason: '$mode foregroundMuted on $bg',
+        );
+      }
+
+      expect(
+        _contrast(colors.playButtonIcon, colors.playButtonFill),
+        greaterThanOrEqualTo(4.5),
+        reason: '$mode playButton',
+      );
+      expect(
+        _contrast(colors.mainButtonIconActive, colors.mainButtonFillActive),
+        greaterThanOrEqualTo(4.5),
+        reason: '$mode mainButtonActive',
+      );
+      expect(
+        _contrast(
+          colors.foreground,
+          Color.alphaBlend(colors.moreMenuTint, colors.scaffoldBackground),
+        ),
+        greaterThanOrEqualTo(4.5),
+        reason: '$mode moreMenu',
+      );
+      final sheetTint = isDark
+          ? Colors.black.withValues(alpha: AppGlass.sheetOverlayAlpha)
+          : theme.colorScheme.surface.withValues(
+              alpha: AppGlass.sheetLightOverlayAlpha,
+            );
+      expect(
+        _contrast(
+          colors.foreground,
+          Color.alphaBlend(sheetTint, colors.scaffoldBackground),
+        ),
+        greaterThanOrEqualTo(4.5),
+        reason: '$mode glassSheet',
+      );
+    }
   });
 }
