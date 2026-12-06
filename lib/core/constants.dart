@@ -8,15 +8,9 @@ class AppInfo {
   static const String appNameCn = 'Kikoe';
   static const String subtitle = 'Kikoeru 移动客户端';
 
-  /// 必须与 `pubspec.yaml` 的 `version` 保持完全一致（由
+  /// 必须与 `pubspec.yaml` 中 `+` 号前的版本名完全一致（由
   /// `test/version_consistency_test.dart` 强制校验）。
-  static const String version = '0.1.0-alpha.12';
-
-  /// 对外展示的发布名（Alpha 阶段从 0.1.0 起）。
-  static const String releaseName = 'Alpha 0.1.0';
-
-  /// 完整展示串，例如 `Alpha 0.1.0 (0.1.0-alpha.1)`。
-  static const String displayVersion = '$releaseName ($version)';
+  static const String version = '0.1.0';
 
   static const String projectUrl =
       'https://github.com/kikoeru-project/kikoeru-express';

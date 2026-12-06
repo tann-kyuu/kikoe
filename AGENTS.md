@@ -12,15 +12,15 @@
 | 项目 | 当前值 |
 | --- | --- |
 | 应用名 | Kikoe（Kikoeru / ASMR One 非官方 Flutter 客户端） |
-| 版本 | **Alpha 0.1.0** · `0.1.0-alpha.12+12` |
+| 版本 | **`0.1.0+13`**（正式版 `0.1.0`，结束自 `0.1.0-alpha.12+12` 以来的停滞） |
 | UI 语言 | 中文 |
 | 主要平台 | Android；Windows / Linux 桌面可运行预览（无音频输出） |
 | 技术栈 | Flutter 3.50.1 / Dart 3.14.0 / Material 3 / Provider / SQLite |
 | 默认服务器 | `https://api.asmr.one`（可自建 Kikoeru） |
 | 质量门禁 | `dart format --output=none --set-exit-if-changed lib test` 0 issue（241 文件）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **915 / 915 通过**（66 个测试文件；默认使用 `flutter_test` 内置字体，与 CI 环境一致，无需双跑）；Kotlin 源码未改动 |
-| 最近验证版本 | `dist/kikoe-0.1.0-alpha.12+12.apk`（本地，gitignored；未包含 2026-12-01..06 播放页下滑修复、UI/布局性能优化、合并声道、设置登录页迁移、播放页横屏适配/浅色模式/横屏沉浸式系统栏改造、竖屏三页无缝滑动/歌词排版重构以及歌词设置清理/四作用域播放调参浮窗改造，待下一版重新打包验证） |
-| APK 校验 | 69,211,954 bytes · SHA256 `7D5F4FFCAA9C7954C64029CDC06AC1738FA4C90FB7DD0C5912533E030E51F395`（alpha.12 旧包） |
-| 文档更新时间 | 2026-12-06（应用新默认歌词参数、修复自由滚动/锚点/边界单位四项歌词问题，并将调参浮窗开放至设置开关控制的竖屏歌词 / 封面页 / 横屏布局 / 横屏独立歌词四作用域工作台，`flutter test` **915 / 915** 通过） |
+| 最近验证版本 | 本地归档最近包仍为 `dist/kikoe-0.1.0-alpha.12+12.apk`（旧包，gitignored）；`0.1.0+13` 已更新版本与 CD/Release 流水线（修复 JDK 21 构建问题），待合并至 `master` 并由 GitHub CD APK 构建成功后再打 `v0.1.0` Tag 发布 GitHub Release |
+| APK 校验 | 69,211,954 bytes · SHA256 `7D5F4FFCAA9C7954C64029CDC06AC1738FA4C90FB7DD0C5912533E030E51F395`（`alpha.12+12` 历史包；`0.1.0+13` 待 CD 构建验证） |
+| 文档更新时间 | 2026-12-06（整理 SemVer 全阶段与单调 `+BUILD` 版本号规范、推进版本至 `0.1.0+13`、修复 CD/Release 工作流 JDK 21 构建问题并接入 `v*` Tag 自动发布 GitHub Release，`flutter test` **915 / 915** 通过） |
 
 ### 0.1 文档更新契约（强制）
 
@@ -68,7 +68,7 @@ Kikoe 是 [Kikoeru](https://github.com/kikoeru-project/kikoeru-express) /
 | 首页搜索提示 | 仅「搜索」 | 不写长提示语 |
 | 档案账号卡 | 用户名下显示服务器 Endpoint | 不显示「已登录 · 评分/收藏同步可用」 |
 | 主题外观 | 标题一行、选项下一行，可换行 | 窄屏/大字体不得把标题挤成竖列 |
-| 版本号 | SemVer Alpha：`0.1.0-alpha.N+BUILD`；UI `v<version>` | 不硬编码其它版本，不在 UI 显示重复/不规则版本串 |
+| 版本号 | SemVer 全阶段：`MAJOR.MINOR.PATCH[-(alpha\|beta\|rc).N]+BUILD`（当前 `0.1.0+13`）；`+BUILD` 全局严格单调递增；Tag `v<version>`；UI `v<version>` | 禁止切换阶段或大小版本时重置 `+BUILD`；不硬编码其它版本，不在 UI 显示重复/不规则版本串 |
 | ASR 字幕 | 手动翻译整段一次；默认行长 48 单位 | 不退回 20 行一批；旧字幕不自动重排 |
 | 图片翻译 | 与图片并列面板 | 不用遮挡图片的弹窗/BottomSheet |
 | 界面图标 | Material Icons | 不引入 SVG/CupertinoIcons 混用 |
@@ -88,8 +88,8 @@ flutter build apk --release
 # 本地归档：dist/kikoe-<version>+<build>.apk（dist/ 已 gitignore）
 ```
 
-- Flutter **3.50.1** / Dart 3.14.0；Android compileSdk/targetSdk **36**、minSdk 24；JDK 17。
-- 修改版本只允许改 `pubspec.yaml` + `lib/core/constants.dart` 两处；
+- Flutter **3.50.1** / Dart 3.14.0；Android compileSdk/targetSdk **36**、minSdk 24；JDK **21**（Gradle / AGP 9.3.x 运行要求，字节码目标 Java 17）。
+- 修改版本必须同步 `pubspec.yaml`、`lib/core/constants.dart`（`AppInfo.version`）与 `CHANGELOG.md`（`## [<version>] - YYYY-MM-DD`）；
   `test/version_consistency_test.dart` 会校验。
 - 不提交：APK、截图、`android/key.properties`、本机路径、任何 Key。
 - 调试日志用 `debugPrint('[模块] ...')`，禁止 `print`。
@@ -219,7 +219,7 @@ main()
 - 设置单页分组：账号与服务器 / 外观 / 播放 / 歌词 / 翻译 / 下载 / ASR / 存储 / 关于（含「欢迎引导」重开入口）；卡片 + 图标标题 + 细分割线；无大面积灰字。「歌词」分组已移除无效的「歌词字号」滑块与预览框，保留「歌词居中」、「封面歌词切换动画」与「封面与歌词参数入口」。
 - 外观：主题模式 / 主题色采用**标题一行、选项下一行**；主题模式 ChoiceChip 可换行，主题色 Wrap 色点；支持「毛玻璃效果」开关（同步 `AppEffects.glassEnabledNotifier`）。
 - API Key 输入：普通单行文本（可粘贴），不得用密码框；登录密码仍密码框。
-- 版本：档案页脚 `v<version>`；关于页版本行 `v<version>`；APK 命名 `kikoe-<version>+<build>.apk`。
+- 版本：档案页脚 `v<version>`；关于页版本行 `v<version> (<build>)`；APK 命名 `kikoe-<version>+<build>.apk`；Git Tag `v<version>`。
 
 ---
 
@@ -263,7 +263,7 @@ main()
 2. `_upgrade()` 增加 `if (oldVersion < N)` 迁移；
 3. 更新 `docs/DB_SCHEMA.md` 与 `CHANGELOG.md`；
 4. 增加旧库 → 新库迁移测试；
-5. 发布后禁止丢用户数据；Alpha 允许清库但需说明。
+5. 正式版本升级禁止丢用户数据，schema 变更必须提供 `_upgrade()` 平滑迁移。
 
 ### 5.4 文件与 key
 
@@ -388,10 +388,10 @@ main()
 
 ### 8.5 版本/发布
 
-- 版本 `MAJOR.MINOR.PATCH-alpha.N+BUILD`；只改 `pubspec.yaml` 与
-  `AppInfo.version`；UI 展示 `v<version>`。
-- 发布 APK 命名 `kikoe-<version>+<build>.apk`，记录 SHA256/构建时间/Gradle 耗时。
-- 未配置正式签名时 release 仅本地验证，禁止分发。
+- 版本号格式为 `MAJOR.MINOR.PATCH[-(alpha|beta|rc).N]+BUILD`（正式版不带后缀），其中 `+BUILD` 对应 Android `versionCode` 必须**全局严格单调递增**、禁止跨版本重置为 `1`；改版须同步 `pubspec.yaml`、`AppInfo.version` 与 `CHANGELOG.md`，由 `test/version_consistency_test.dart` 守卫；UI 展示 `v<version>`。
+- 日常开发变更记入 `CHANGELOG.md` 的 `## [Unreleased]`；发版时收口为 `## [<version>] - YYYY-MM-DD`，推送 `master` 待 `CI` 与 `CD APK` 构建绿灯后打 `v<version>` 附注 Tag（不含 `+BUILD`），触发 `.github/workflows/release.yml` 自动创建 GitHub Release。
+- 发布 APK 命名 `kikoe-<version>+<build>.apk`（配 `.sha256`），记录 SHA256/构建时间/Gradle 耗时。
+- 未配置正式签名时 release 仅内部验证，禁止作为正式签名包对外分发。
 
 ### 8.6 变更纪律
 
@@ -626,6 +626,13 @@ main()
 - **修复四项歌词渲染/动画问题**：自由滑动时间戳改为 `Positioned + FractionalTranslation` 零布局高度悬浮叠层（`collapseHeight: false`），不参与行间距与滚动高度计算且起滑手指相对位置不漂移；`LyricEdgeLine` 上收包裹整句歌词而非逐行包裹；`_performFollow` 与 `_animateEnsureVisible` 增加索引过期守卫及残余偏移二次平滑收敛，修复自由滚动 4 秒自动恢复未遵守 `followAlignment` 锚点的问题。
 - **开放封面页与横屏模式参数调参 + 横屏宽容边界判定**：`LyricDebugTunerOverlay` 置于页面下滑退出手势容器外防冲突，支持**竖屏歌词 / 封面页 / 横屏布局 / 横屏歌词**四作用域实时调参（含「封面与歌词参数入口」设置开关、`PlayerCoverArea` / `_TrackHeading` / `PlayerLyricsPreview` 联动、`landscapeLyrics` 一键复制竖屏歌词参数、`edgeZoneMaxHeight` 下限放宽至 `8dp`、`edgeMinOpacity` 上限放宽至 `1.00`，以及极窄横屏左栏 `_MainControlsRow` 的 `FittedBox(scaleDown)` 防溢出）。`RenderLyricEdgeLine` 对横屏开启 `tolerant` 模式：限制上下过渡区最大占视口 `20%`、以 40% 趋近句中线度量边界距离，并为横屏跟随时当前句提供 `minEdgeFactor = 0.85` 清晰度保底。
 - **质量**：扩充 `state_test.dart`（新增 `LyricStyleParams.landscapeDefaults`、独立 `landscapeLyrics` 与 `landscapeLayout` 持久化/统计/报告断言）与 `player_page_test.dart`（69 → **73** 用例，覆盖自由滚动锚点恢复、封面页全参数调参、横屏独立布局与歌词调参、`480×320` 全作用域无溢出与宽容边界过渡）；`dart format --output=none --set-exit-if-changed lib test` 0 变更（241 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **915 / 915 全绿**（66 文件）。
+
+### 2026-12-06 · 版本号规范整理、0.1.0+13 推进与 CD/Release 流水线修复
+- **脱离 Alpha 推进至 `0.1.0+13`**：结束自 2026-11-24 `0.1.0-alpha.12+12` 以来的停滞，按 SemVer 规则推进版本至 `0.1.0`（不含 `-alpha` 后缀），构建号顺延递增至 `+13` 以保持 Android `versionCode` 单调性；将 `CHANGELOG.md` 自 `alpha.12` 以来累积的 16 节 `[Unreleased]` 变更整理收口为 `## [0.1.0] - 2026-12-06`。
+- **代码与测试守卫整理**：清理 `AppInfo.releaseName` / `AppInfo.displayVersion` 硬编码残留与 `test/utils_test.dart` 硬编码版本断言；重写 `test/version_consistency_test.dart`，解除 `0.1.0` / `Alpha` 前缀锁定，改为守卫全阶段 SemVer 格式（`MAJOR.MINOR.PATCH[-(alpha|beta|rc).N]+BUILD`）、`+BUILD` 正整数范围、`AppInfo.version` 与 `pubspec.yaml` 一致性及 `CHANGELOG.md` 对应日期条目。
+- **修复 GitHub CD APK 构建并打通 Tag 自动 Release**：排查发现此前 `CD APK` 在 AGP `9.3.1` 升级后全部在 `:url_launcher_android:lintVitalAnalyzeRelease` 阶段因 `CommentDetector` 调用 JDK 21 API `List.removeLast()` 而崩溃（runner 仍为 JDK 17）；将 `.github/workflows/cd.yml` 与 `release.yml` 升级至 **JDK 21**，统一产物命名 `kikoe-<version>+<build>.apk` + `.sha256`，并改造 `release.yml` 支持推送 `v*` Git Tag 自动校验版本与 `CHANGELOG.md`、跑分析/测试、构建 APK、提取更新日志并创建/更新 GitHub Release（保留手动触发，本次不直接推送 tag）。
+- **文档全景同步**：全面重写 `docs/PROJECT_MANAGEMENT.md` 版本号与 Tag/Release 规范（修正旧示例中 `+BUILD` 重置为 `+1` 会导致 Android 无法覆盖安装的缺陷），同步更新 `AGENTS.md`、`CONTRIBUTING.md`、`docs/CONVENTIONS.md`、`docs/ROADMAP.md`、`docs/ARCHITECTURE.md`、`docs/DB_SCHEMA.md`、`README.md`、`docs/QA.md` 与 `android/app/proguard-rules.pro`。
+- **质量**：`dart format --output=none --set-exit-if-changed lib test` 0 变更（241 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **915 / 915 全绿**（66 文件）。
 
 ---
 

@@ -1,29 +1,40 @@
 name: Release APK
 
-# 手动触发：在 Actions 页面选择版本号（必须与 pubspec.yaml / AppInfo.version 一致）。
-# 未配置签名 secrets 时产物使用 debug 签名，仅用于内部验证，不得对外分发。
+# 正式发布流水线：
+# 1. 推送形如 v0.1.0 / v0.2.0-beta.1 的 Git Tag（不含 +build 后缀）自动校验版本、跑全量分析/测试、
+#    构建 Release APK 并自动创建 GitHub Release；
+# 2. 也支持 workflow_dispatch 手动验证或补发（可留空 version/build_number 自动读取 pubspec.yaml）。
+# 未配置签名 secrets 时产物使用 debug 签名，仅供内部验证，不得对外分发。
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version without build suffix, e.g. 0.1.0-alpha.7'
-        required: true
+        description: '可选：期望版本号（不含 +build，如 0.1.0；留空则读取 pubspec.yaml）'
+        required: false
         type: string
       build_number:
-        description: 'Build number, e.g. 7'
-        required: true
+        description: '可选：期望构建号（如 13；留空则读取 pubspec.yaml）'
+        required: false
         type: string
+      create_release:
+        description: '手动构建时是否同步创建/更新 GitHub Release'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-release:
-    name: Build & verify release APK
+    name: Build & publish release APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -34,7 +45,8 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          # AGP 9.3.x 依赖 JDK 21 运行时（Android 字节码目标仍为 Java 17）。
+          java-version: '21'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -46,17 +58,79 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Verify version single source
+      - name: Verify version, CHANGELOG & tag consistency
+        id: meta
         env:
-          VERSION: ${{ inputs.version }}
-          BUILD_NUMBER: ${{ inputs.build_number }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
           set -euo pipefail
-          test "$(grep -E '^version:' pubspec.yaml | awk '{print $2}')" = "${VERSION}+${BUILD_NUMBER}" \
-            || { echo "pubspec version does not match ${VERSION}+${BUILD_NUMBER}"; exit 1; }
-          test "$(grep -E "static const String version = '" lib/core/constants.dart | sed -E "s/.*'(.*)'.*/\1/")" = "${VERSION}" \
-            || { echo "AppInfo.version does not match ${VERSION}"; exit 1; }
-          echo "Version ${VERSION}+${BUILD_NUMBER} verified"
+          full_version="$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')"
+          semver_build_re='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?\+[1-9][0-9]*$'
+          if ! [[ "$full_version" =~ $semver_build_re ]]; then
+            echo "pubspec version '${full_version}' does not match MAJOR.MINOR.PATCH[-(alpha|beta|rc).N]+BUILD"
+            exit 1
+          fi
+
+          version="${full_version%%+*}"
+          build_number="${full_version#*+}"
+
+          app_version="$(grep -E "static const String version = '" lib/core/constants.dart | sed -E "s/.*'(.*)'.*/\1/" | tr -d '\r')"
+          test "$app_version" = "$version" \
+            || { echo "AppInfo.version (${app_version}) does not match ${version}"; exit 1; }
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            if [[ "$REF_NAME" != v* ]]; then
+              echo "Tag '${REF_NAME}' must start with 'v'"
+              exit 1
+            fi
+            tag_version="${REF_NAME#v}"
+            test "$tag_version" = "$version" \
+              || { echo "Git tag (${REF_NAME}) does not match pubspec version (${version})"; exit 1; }
+            tag_name="$REF_NAME"
+          else
+            if [ -n "${INPUT_VERSION:-}" ] && [ "${INPUT_VERSION}" != "$version" ]; then
+              echo "Input version (${INPUT_VERSION}) does not match pubspec version (${version})"
+              exit 1
+            fi
+            if [ -n "${INPUT_BUILD_NUMBER:-}" ] && [ "${INPUT_BUILD_NUMBER}" != "$build_number" ]; then
+              echo "Input build_number (${INPUT_BUILD_NUMBER}) does not match pubspec build (${build_number})"
+              exit 1
+            fi
+            tag_name="v${version}"
+          fi
+
+          python3 - "$version" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          ver = sys.argv[1]
+          text = Path('CHANGELOG.md').read_text(encoding='utf-8')
+          pattern = re.compile(rf'^## \[{re.escape(ver)}\] - \d{{4}}-\d{{2}}-\d{{2}}\b', re.MULTILINE)
+          if not pattern.search(text):
+            print(f'CHANGELOG.md is missing section "## [{ver}] - YYYY-MM-DD"', file=sys.stderr)
+            sys.exit(1)
+          PY
+
+          if [[ "$version" == *-* ]]; then
+            prerelease="true"
+          else
+            prerelease="false"
+          fi
+
+          echo "full=${full_version}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${build_number}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag_name}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
+          echo "Verified ${full_version} (tag=${tag_name}, prerelease=${prerelease})"
+
+      - name: Verify formatting (advisory)
+        continue-on-error: true
+        run: dart format --output=none --set-exit-if-changed lib test
 
       - name: Static analysis
         run: flutter analyze --no-fatal-infos
@@ -65,6 +139,7 @@ jobs:
         run: flutter test --reporter github
 
       - name: Configure signing (optional)
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
@@ -74,6 +149,7 @@ jobs:
           set -euo pipefail
           if [ -z "${KEYSTORE_BASE64:-}" ]; then
             echo "::warning::No ANDROID_KEYSTORE_BASE64 secret; building with debug signing (internal verification only)."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
@@ -83,28 +159,116 @@ jobs:
           keyPassword=${KEY_PASSWORD}
           keyAlias=${KEY_ALIAS}
           EOF
+          echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Record artifact metadata
+      - name: Prepare release assets & notes
+        env:
+          FULL_VERSION: ${{ steps.meta.outputs.full }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
           set -euo pipefail
           APK=build/app/outputs/flutter-apk/app-release.apk
-          ls -l "$APK"
-          sha256sum "$APK" | tee build/apk.sha256
+          APK_NAME="kikoe-${FULL_VERSION}.apk"
+          mkdir -p build/release
+          cp "$APK" "build/release/${APK_NAME}"
+          (cd build/release && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+          APK_SIZE="$(wc -c < "build/release/${APK_NAME}")"
+          APK_SHA256="$(awk '{print $1}' "build/release/${APK_NAME}.sha256")"
+
+          python3 - "$VERSION" "$FULL_VERSION" "$BUILD_NUMBER" "$TAG_NAME" "$APK_NAME" "$APK_SIZE" "$APK_SHA256" "$SIGNED" "${{ github.sha }}" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          ver, full_ver, build_num, tag, apk_name, apk_size, apk_sha256, signed, commit_sha = sys.argv[1:10]
+          changelog = Path('CHANGELOG.md').read_text(encoding='utf-8')
+          header_re = re.compile(rf'^## \[{re.escape(ver)}\][^\n]*\n', re.MULTILINE)
+          m = header_re.search(changelog)
+          body = ''
+          if m:
+            rest = changelog[m.end():]
+            next_header = re.search(r'^## \[', rest, re.MULTILINE)
+            body = (rest[:next_header.start()] if next_header else rest).strip()
+
+          signing_note = (
+            '正式发布签名'
+            if signed == 'true'
+            else '⚠️ Debug 签名（仓库未配置正式签名密钥，仅供测试验证，请勿直接覆盖正式签名版本）'
+          )
+
+          lines = [
+            f'## Kikoe {tag}',
+            '',
+          ]
+          if body:
+            lines.extend([body, ''])
+          lines.extend([
+            '---',
+            '',
+            '### 构建信息',
+            f'- **版本**: `{full_ver}`（Tag `{tag}` · Build `{build_num}`）',
+            f'- **Commit**: `{commit_sha}`',
+            f'- **产物**: `{apk_name}`（{int(apk_size):,} bytes）',
+            f'- **签名**: {signing_note}',
+            f'- **SHA256**: `{apk_sha256}`',
+          ])
+          Path('build/release/release-notes.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+          PY
+
+          ls -lh "build/release/${APK_NAME}"
           {
-            echo "### Release ${{ inputs.version }}+${{ inputs.build_number }}"
+            echo "### Release ${FULL_VERSION} (${TAG_NAME})"
             echo '```'
-            cat build/apk.sha256
+            cat "build/release/${APK_NAME}.sha256"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: kikoe-${{ inputs.version }}+${{ inputs.build_number }}
+          name: kikoe-${{ steps.meta.outputs.full }}
           path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/apk.sha256
+            build/release/kikoe-${{ steps.meta.outputs.full }}.apk
+            build/release/kikoe-${{ steps.meta.outputs.full }}.apk.sha256
           retention-days: 14
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' || inputs.create_release == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
+          APK_NAME: kikoe-${{ steps.meta.outputs.full }}.apk
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" \
+              "build/release/${APK_NAME}" \
+              "build/release/${APK_NAME}.sha256" \
+              --clobber
+            gh release edit "$TAG_NAME" \
+              --title "Kikoe ${TAG_NAME}" \
+              --notes-file build/release/release-notes.md \
+              --prerelease="$PRERELEASE"
+          else
+            args=(
+              release create "$TAG_NAME"
+              "build/release/${APK_NAME}"
+              "build/release/${APK_NAME}.sha256"
+              --title "Kikoe ${TAG_NAME}"
+              --notes-file build/release/release-notes.md
+            )
+            if [ "$PRERELEASE" = "true" ]; then
+              args+=(--prerelease)
+            fi
+            if [ "${{ github.event_name }}" != "push" ]; then
+              args+=(--target "${{ github.sha }}")
+            fi
+            gh "${args[@]}"
+          fi

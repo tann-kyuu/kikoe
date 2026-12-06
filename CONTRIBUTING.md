@@ -11,7 +11,7 @@
 | 工具 | 要求 |
 | --- | --- |
 | Flutter | **3.50.1**（Dart **3.14.0**） |
-| Android 构建 | Android SDK（`compileSdk` / `targetSdk` **36**，`minSdk` **24**）、JDK **17** |
+| Android 构建 | Android SDK（`compileSdk` / `targetSdk` **36**，`minSdk` **24**）、JDK **21**（Gradle / AGP 9.3.x 运行要求，字节码目标 Java 17） |
 | Windows 桌面预览（可选） | Visual Studio 2022（勾选 *Desktop development with C++*） |
 
 无需部署后端：应用默认连接 `https://api.asmr.one`，也可指向本地或自建 Kikoeru 实例。
@@ -77,7 +77,7 @@ flutter test
 
 > 说明：
 > - 测试默认使用 `flutter_test` 内置字体，与 CI（`ubuntu-latest`）环境一致；如需本地截图或字体渲染排查，可显式设置 `KIKOE_TEST_LOAD_FONTS=1` 或 `KIKOE_TEST_FONT=<path>`。
-> - 修改版本号时，`test/version_consistency_test.dart` 会校验 `pubspec.yaml` 与 `lib/core/constants.dart`（`AppInfo.version`）的一致性；修改启动图标资源时，`test/launcher_icon_test.dart` 会校验图标规范。
+> - 修改版本号时，`test/version_consistency_test.dart` 会校验 `pubspec.yaml`、`lib/core/constants.dart`（`AppInfo.version`）、`+BUILD` 正整数与 `CHANGELOG.md` 条目的一致性；修改启动图标资源时，`test/launcher_icon_test.dart` 会校验图标规范。
 
 ---
 
@@ -136,7 +136,7 @@ lib/ui  →  lib/state  →  lib/services + lib/data  →  lib/core
 
 ### 5.4 版本号与数据库迁移
 
-- **版本号**：格式为 `MAJOR.MINOR.PATCH-alpha.N+BUILD`，仅修改 `pubspec.yaml` 与 `lib/core/constants.dart` 两处，详见 [docs/PROJECT_MANAGEMENT.md](docs/PROJECT_MANAGEMENT.md)。
+- **版本号**：格式为 `MAJOR.MINOR.PATCH[-(alpha|beta|rc).N]+BUILD`（`+BUILD` 全局严格单调递增），修改时须同步 `pubspec.yaml`、`lib/core/constants.dart` 与 `CHANGELOG.md`，并在发布前打 `v<version>` Tag，详见 [docs/PROJECT_MANAGEMENT.md](docs/PROJECT_MANAGEMENT.md)。
 - **数据库变更**：修改 SQLite 表结构时需递增 `AppDatabase.schemaVersion`、编写 `_upgrade()` 迁移逻辑、补充迁移测试，并同步更新 [docs/DB_SCHEMA.md](docs/DB_SCHEMA.md)。
 
 ---

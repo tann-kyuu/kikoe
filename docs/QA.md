@@ -2,24 +2,24 @@
 
 > 项目：Kikoe（Kikoeru / ASMR One Flutter 客户端）
 > 环境：Flutter 3.50.1 · Dart 3.14.0 · Windows 10（主机）· Android 模拟器 1080×2400
-> 负责人：qa-verifier · 最后更新：2026-12-06（歌词新默认值与滚动/锚点/边界修复、设置开关控制的四作用域调参浮窗及横屏独立歌词与宽容边界改造；全量 **915 / 915**，测试文件 **66**）
+> 负责人：qa-verifier · 最后更新：2026-12-06（整理版本号与 Tag/Release 规范，推进版本至 `0.1.0+13`，修复 GitHub CD/Release 工作流 JDK 21 构建问题并同步全量文档；全量 **915 / 915**，测试文件 **66**）
 
 ## 1. 结论摘要
 
 | 项目 | 结果 |
 | --- | --- |
-| 发布版本 | **Alpha 0.1.0**（`0.1.0-alpha.12+12`，展示名由 `AppInfo.displayVersion` 统一） |
+| 发布版本 | **`0.1.0`**（`0.1.0+13`，由 `pubspec.yaml` 与 `AppInfo.version` 统一声明） |
 | `flutter analyze --no-fatal-infos` | ✅ 0 error / 0 warning（Flutter 3.50+ 标记 `flutter/material.dart` 迁移提示为 info） |
 | `dart format` | ✅ `dart format --output=none --set-exit-if-changed lib test` 通过（241 文件，0 变更） |
-| `flutter test` | ✅ 全部通过（**915 / 915**；默认使用 `flutter_test` 内置字体与 CI 环境一致，免除本地双跑；2026-12-02 新增 11 用例至 893；2026-12-05 累计新增 17 用例至 910；2026-12-06 新增调参浮窗、锚点恢复、封面调参、横屏独立调参与横屏宽容边界等回归用例 +5，共 **915 / 915**） |
+| `flutter test` | ✅ 全部通过（**915 / 915**；默认使用 `flutter_test` 内置字体与 CI 环境一致，免除本地双跑；2026-12-02 新增 11 用例至 893；2026-12-05 累计新增 17 用例至 910；2026-12-06 新增调参浮窗、锚点恢复、封面调参、横屏独立调参与横屏宽容边界等回归用例 +5，共 **915 / 915**；`version_consistency_test.dart` 已切换为全阶段 SemVer + `CHANGELOG.md` 守卫） |
 | Kotlin / Android 原生 | ✅ `:app:compileDebugKotlin` 编译通过（`MainActivity.kt` `kikoe/system_ui` 通道使用 `WindowInsetsControllerCompat` + 挖孔适配） |
 | 数据层 | ✅ JSON 文件存储 → SQLite schema v1（文档表 + 关系表 + DAO + `AppDatabase.hasUserData()` 老用户升级识别；新增 `audio_channel_preferences` scope） |
-| 测试文件 | **66 个测试文件 + 11 个 helper**（39 个单元/服务文件 + 27 个 Widget 文件，合计 **911** 用例） |
+| 测试文件 | **66 个测试文件 + 11 个 helper**（39 个单元/服务文件 + 27 个 Widget 文件，合计 **915** 用例） |
 | 截图 | 📌 仅本地参考：`docs/screenshots/` 已在 `.gitignore`，不随仓库分发（见 §5） |
-| 构建产物 | ✅ 最近 Release APK：`build/app/outputs/flutter-apk/app-release.apk` → 本地 `dist/kikoe-0.1.0-alpha.12+12.apk`（**69,211,954 bytes / 66.0 MB**，**2026-11-24 13:01:59** 构建，Gradle 178.6s，SHA256 `7D5F4FFCAA9C7954C64029CDC06AC1738FA4C90FB7DD0C5912533E030E51F395`）；**该包不包含欢迎引导页、播放页下滑修复、UI 布局/性能优化、合并声道、设置登录页迁移及本次播放页横屏/浅色/沉浸式系统栏改造，本轮未重新构建**；合并清单已确认 `android:enableOnBackInvokedCallback="false"`；此前 alpha.1–alpha.11 归档保留用于回滚 |
+| 构建产物 | 📌 最近本地归档旧包：`dist/kikoe-0.1.0-alpha.12+12.apk`（**69,211,954 bytes / 66.0 MB**，**2026-11-24 13:01:59** 构建，SHA256 `7D5F4FFCAA9C7954C64029CDC06AC1738FA4C90FB7DD0C5912533E030E51F395`）；当前已推进至 **`0.1.0+13`** 并修复 GitHub CD/Release 工作流 JDK 21 构建崩溃，待合并至 `master` 由 `CD APK` 构建验证后打 `v0.1.0` Tag 创建首个正式 GitHub Release |
 | API Key / 凭证 | ✅ 仓库与 release 包不含任何个人凭证；构建未使用 `--dart-define` 注入 Key（用户自行在设置中配置） |
-| 文档同步 | ✅ AGENTS.md / README / CHANGELOG / QA / ARCHITECTURE / CONVENTIONS / PROJECT_MANAGEMENT / ROADMAP 本轮已同步（DB_SCHEMA 无改动）；每轮实时更新为硬性 DoD |
-| 已知问题 | 见 §6（预测式返回动画临时禁用及恢复条件；上述 2026-12-01..05 改动尚未重新打包进 alpha.12 APK）；Android 16 模拟器设备验收与 alpha.11 A/B 对照见 §1.20 / §4 |
+| 文档同步 | ✅ `AGENTS.md` / `README.md` / `CHANGELOG.md` / `CONTRIBUTING.md` / `docs/QA.md` / `docs/ARCHITECTURE.md` / `docs/CONVENTIONS.md` / `docs/DB_SCHEMA.md` / `docs/PROJECT_MANAGEMENT.md` / `docs/ROADMAP.md` 已全面同步；每轮实时更新为硬性 DoD |
+| 已知问题 | 见 §6（预测式返回动画临时禁用及恢复条件；`0.1.0+13` 尚未在本机打包，待 GitHub CD 构建验证后打 `v0.1.0` Tag 发布）；Android 16 模拟器设备验收与 alpha.11 A/B 对照见 §1.22 / §4 |
 
 ### 1.1 第十四轮：Alpha 0.1.0 地基改造（2026-11-04）
 
@@ -366,6 +366,15 @@ AppShell 移出舞台（`_Theater.skipCount`）；页内跟手下滑由 `Animate
 | 封面/横屏全作用域与宽容边界 | `LyricDebugTunerOverlay` 扩展至**竖屏歌词 / 封面页 / 横屏布局 / 横屏歌词**四作用域；支持封面布局/圆角/阴影/标题/单句预览样式与动效、横屏双栏占比/边距/中缝/标题/工具列与独立横屏歌词（含一键复制竖屏参数）；横屏采用 `LyricStyleParams.landscapeDefaults`（`0.10 / 36dp / 0.95 / 0.25`）与 `RenderLyricEdgeLine.tolerant`（<=20% 视口、40% 趋近句中线、当前句保底 `0.85`） | `player_page_test`（69 → **73**）：「设置开启入口后可在封面页调整布局、标题与单句歌词动效参数并联动切换作用域」「横屏模式下可独立调整横屏布局与横屏歌词参数，且与竖屏参数互不影响」「横屏窄垂直视口下歌词边界过渡使用更宽容的默认参数与居中判定且保底当前句」 |
 | 门禁 | `dart format`（241 文件 0 变更）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **915 / 915 全绿**（66 文件） | §3 / §4 |
 
+### 1.31 版本号规范整理、0.1.0+13 推进与 CD/Release 流水线修复（2026-12-06）
+
+| 类别 | 验证内容 | 测试 / 证据 |
+| --- | --- | --- |
+| 版本推进与代码清理 | `pubspec.yaml` 更新为 `0.1.0+13`、`AppInfo.version` 更新为 `'0.1.0'`（去掉 `-alpha` 后缀，`+BUILD` 从 `12` 递增至 `13`）；移除未使用的 `AppInfo.releaseName` / `AppInfo.displayVersion` 与 `test/utils_test.dart` 硬编码版本断言；`CHANGELOG.md` 将 `alpha.12` 后 16 节 `[Unreleased]` 收口为 `## [0.1.0] - 2026-12-06` | `version_consistency_test` 全阶段 SemVer（`0.1.0` / `0.2.0-beta.1` / `1.0.0-rc.1` 等正反例）、`+BUILD` 范围与 `CHANGELOG.md` 条目守卫 |
+| CD / Release 流水线修复 | 排查 GitHub Actions `CD APK` 历史失败日志，确认为 AGP `9.3.1` `lintVitalAnalyzeRelease` 在 JDK 17 下调用 JDK 21 `List.removeLast()` 崩溃；`.github/workflows/cd.yml` 与 `release.yml` 升级至 **JDK 21**，制品规范命名为 `kikoe-<version>+<build>.apk` 与 `.sha256`；`release.yml` 接入 `v*` Tag 自动校验、分析/测试、构建与创建/更新 GitHub Release（含 Pre-release 自动识别与 `CHANGELOG.md` 提取） | 工作流配置与 Python 提取脚本校验 |
+| 规范与文档同步 | 全面更新 `docs/PROJECT_MANAGEMENT.md`（修复旧示例 `+BUILD` 重置为 `+1` 导致 Android 无法覆盖安装的缺陷，补充决策规则与 Tag/Release 流程）及 `AGENTS.md`、`CONTRIBUTING.md`、`docs/CONVENTIONS.md`、`docs/ROADMAP.md`、`docs/ARCHITECTURE.md`、`docs/DB_SCHEMA.md`、`README.md`、`docs/QA.md` | 本轮多文档核对一致 |
+| 门禁 | `dart format --output=none --set-exit-if-changed lib test`（241 文件 0 变更）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **915 / 915 全绿**（66 文件） | §3 / §4 |
+
 ## 2. 测试矩阵
 
 ### 2.1 单元 / 服务 / 翻译 / 主题测试（39 个文件）
@@ -689,10 +698,9 @@ adb shell dumpsys activity activities | Select-String topResumedActivity
 
 ### 7.2 每轮文档同步检查（强制）
 
-- 本轮已同步：`AGENTS.md`、`README.md`、`CHANGELOG.md`、`docs/ARCHITECTURE.md`、
-  `docs/CONVENTIONS.md`、`docs/PROJECT_MANAGEMENT.md`、`docs/ROADMAP.md`、`docs/QA.md`；
-  `docs/DB_SCHEMA.md` 无 schema/scope 变化，无需改动。
-- 提交前核对：版本号（`pubspec` / `AppInfo`）、用例总数、APK 文件名/SHA256/构建时间、
-  设备验收与已知限制是否与本文件 §0/§3/§4/§6 一致。
+- 本轮已同步：`AGENTS.md`、`README.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`docs/ARCHITECTURE.md`、
+  `docs/CONVENTIONS.md`、`docs/DB_SCHEMA.md`、`docs/PROJECT_MANAGEMENT.md`、`docs/ROADMAP.md`、`docs/QA.md`。
+- 提交前核对：版本号（`pubspec.yaml` / `AppInfo.version` / `CHANGELOG.md`）、用例总数、APK 文件名/SHA256/构建时间、
+  设备验收与已知限制是否与本文件 §1/§4/§6 一致。
 - 文档未实时更新或与代码不一致时，本轮不得标记完成；详见 [AGENTS.md](../AGENTS.md)
   §0.1 与 §9。

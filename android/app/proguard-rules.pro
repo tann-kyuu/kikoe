@@ -1,4 +1,4 @@
-# Kikoe R8 / ProGuard 规则（Alpha 0.1.0）
+# Kikoe R8 / ProGuard 规则
 #
 # Flutter 引擎与插件默认规则已由 Flutter Gradle Plugin 注入，这里只补充
 # 通过反射/服务注册访问的类，避免 release 包在后台播放时崩溃。

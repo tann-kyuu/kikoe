@@ -1,8 +1,8 @@
 name: CD APK
 
 # 自动 CD：推送到 master（跳过纯文档改动）即构建 release APK 并上传为构建产物。
-# 未配置签名 secrets 时使用 debug 签名，仅供内部验证；正式发布仍走 Release APK（手动）。
-# 测试门禁由 CI 工作流负责，这里只做构建与产物归档。
+# 未配置签名 secrets 时使用 debug 签名，仅供内部验证；正式发布由 v* Tag 触发 Release APK。
+# 测试门禁由 CI 工作流负责，这里只做版本校验、静态分析与构建归档。
 on:
   push:
     branches: [master]
@@ -31,7 +31,8 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          # AGP 9.3.x 依赖 JDK 21 运行时（Android 字节码目标仍为 Java 17）。
+          java-version: '21'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -47,17 +48,27 @@ jobs:
         id: version
         run: |
           set -euo pipefail
-          full_version="$(grep -E '^version:' pubspec.yaml | awk '{print $2}')"
+          full_version="$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')"
+          semver_build_re='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?\+[1-9][0-9]*$'
+          if ! [[ "$full_version" =~ $semver_build_re ]]; then
+            echo "pubspec version '${full_version}' does not match MAJOR.MINOR.PATCH[-(alpha|beta|rc).N]+BUILD"
+            exit 1
+          fi
           version="${full_version%%+*}"
-          test "$(grep -E "static const String version = '" lib/core/constants.dart | sed -E "s/.*'(.*)'.*/\1/")" = "${version}" \
-            || { echo "AppInfo.version does not match ${version}"; exit 1; }
+          app_version="$(grep -E "static const String version = '" lib/core/constants.dart | sed -E "s/.*'(.*)'.*/\1/" | tr -d '\r')"
+          test "$app_version" = "$version" \
+            || { echo "AppInfo.version (${app_version}) does not match ${version}"; exit 1; }
+          short_sha="$(git rev-parse --short HEAD)"
           echo "full=${full_version}" >> "$GITHUB_OUTPUT"
-          echo "Version ${full_version} verified"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "Version ${full_version} (${short_sha}) verified"
 
       - name: Static analysis
         run: flutter analyze --no-fatal-infos
 
       - name: Configure signing (optional)
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
@@ -67,6 +78,7 @@ jobs:
           set -euo pipefail
           if [ -z "${KEYSTORE_BASE64:-}" ]; then
             echo "::warning::No ANDROID_KEYSTORE_BASE64 secret; building with debug signing (internal verification only)."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
@@ -76,6 +88,7 @@ jobs:
           keyPassword=${KEY_PASSWORD}
           keyAlias=${KEY_ALIAS}
           EOF
+          echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Build release APK
         run: flutter build apk --release
@@ -83,25 +96,36 @@ jobs:
       - name: Record artifact metadata
         env:
           APK_VERSION: ${{ steps.version.outputs.full }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
           set -euo pipefail
           APK=build/app/outputs/flutter-apk/app-release.apk
-          ls -l "$APK"
-          sha256sum "$APK" | tee build/apk.sha256
+          APK_NAME="kikoe-${APK_VERSION}.apk"
+          mkdir -p build/artifacts
+          cp "$APK" "build/artifacts/${APK_NAME}"
+          (cd build/artifacts && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+          APK_SIZE="$(wc -c < "build/artifacts/${APK_NAME}")"
+          ls -lh "build/artifacts/${APK_NAME}"
           {
             echo "### CD build ${APK_VERSION}"
+            echo "- File: \`${APK_NAME}\` (${APK_SIZE} bytes)"
             echo "- Commit: \`${{ github.sha }}\`"
             echo "- Trigger: \`${{ github.event_name }}\`"
+            if [ "${SIGNED}" = "true" ]; then
+              echo "- Signing: release keystore"
+            else
+              echo "- Signing: debug fallback (internal verification only)"
+            fi
             echo '```'
-            cat build/apk.sha256
+            cat "build/artifacts/${APK_NAME}.sha256"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: kikoe-${{ steps.version.outputs.full }}
+          name: kikoe-${{ steps.version.outputs.full }}-${{ steps.version.outputs.short_sha }}
           path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/apk.sha256
+            build/artifacts/kikoe-${{ steps.version.outputs.full }}.apk
+            build/artifacts/kikoe-${{ steps.version.outputs.full }}.apk.sha256
           retention-days: 14

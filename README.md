@@ -8,8 +8,8 @@
 
 基于 Flutter 与 Material 3 构建，界面语言为中文
 
-[![Version](https://img.shields.io/badge/Version-0.1.0--alpha.12-F8BBD0?style=flat-square&labelColor=333333)](CHANGELOG.md)
-[![Status](https://img.shields.io/badge/Status-Alpha%20%E7%A7%AF%E6%9E%81%E5%BC%80%E5%8F%91%E4%B8%AD-EC407A?style=flat-square&labelColor=333333)](docs/ROADMAP.md)
+[![Version](https://img.shields.io/badge/Version-0.1.0-F8BBD0?style=flat-square&labelColor=333333)](CHANGELOG.md)
+[![Status](https://img.shields.io/badge/Status-%E7%A7%AF%E6%9E%81%E5%BC%80%E5%8F%91%E4%B8%AD-EC407A?style=flat-square&labelColor=333333)](docs/ROADMAP.md)
 [![Flutter](https://img.shields.io/badge/Flutter-3.50.1-02569B?style=flat-square&logo=flutter&logoColor=white&labelColor=333333)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.14.0-0175C2?style=flat-square&logo=dart&logoColor=white&labelColor=333333)](https://dart.dev)
 [![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Windows%20Preview-3DDC84?style=flat-square&logo=android&logoColor=white&labelColor=333333)](CONTRIBUTING.md)
@@ -137,7 +137,7 @@ flutter test
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 系统架构与模块分层 |
 | [docs/CONVENTIONS.md](docs/CONVENTIONS.md) | Dart 编码、状态管理与 UI 细则 |
 | [docs/DB_SCHEMA.md](docs/DB_SCHEMA.md) | SQLite 表结构与文档 scope 登记 |
-| [docs/PROJECT_MANAGEMENT.md](docs/PROJECT_MANAGEMENT.md) | 版本号规则、发布流程与 CI/CD |
+| [docs/PROJECT_MANAGEMENT.md](docs/PROJECT_MANAGEMENT.md) | 版本号规则、Tag/Release 流程与 CI/CD |
 | [docs/QA.md](docs/QA.md) | 测试矩阵、验收记录与构建校验 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 功能规划与路线图 |
 

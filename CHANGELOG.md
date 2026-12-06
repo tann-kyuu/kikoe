@@ -1,260 +1,48 @@
 # Changelog
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
-版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/) 的 Alpha 变体
-（见 `docs/PROJECT_MANAGEMENT.md`）。
+版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)
+（`MAJOR.MINOR.PATCH[-(alpha|beta|rc).N]+BUILD`，见 `docs/PROJECT_MANAGEMENT.md`）。
 
-## [Unreleased] - 2026-12-06（歌词新默认值、滚动边界修复与全播放页参数调整工作台）
+## [Unreleased]
+
+## [0.1.0] - 2026-12-06
+
+首个脱离 `-alpha` 预发布后缀的正式版本（`0.1.0+13`，构建号顺延自 `alpha.12+12` 保持严格递增），汇总并收口自 `0.1.0-alpha.12`（2026-11-24）以来的全部功能演进、缺陷修复、基础设施升级与版本号发布规范整理。
 
 ### Added
-- **播放页参数调整正式接入设置与封面/横屏全作用域**：`lib/state/lyric_render_params.dart` 独立维护 `LyricStyleParams`（竖屏歌词与横屏歌词独立持有实例）及 `LyricRenderParams`；「设置 → 歌词」新增「封面与歌词参数入口」开关（`AppSettings.lyricTunerEnabled`，默认关），调整后参数以差分 JSON 持久化于 `AppSettings.lyricRenderParams`（关闭开关后仍持久生效）。`LyricDebugTunerOverlay` 支持在**竖屏歌词 / 封面页 / 横屏布局 / 横屏歌词**四作用域之间切换或随页面自动联动，开放封面布局/圆角/阴影/标题/单句预览动效与横屏分栏占比/安全边距/中缝/标题/工具列宽等全套可调参数，并支持横屏歌词一键复制竖屏歌词参数。
+- **五步欢迎引导页（`WelcomePage`）**：全新安装冷启动进入 5 步向导（`1 / 5 · 登录` → `2 / 5 · 外观与隐私` → `3 / 5 · 播放与下载` → `4 / 5 · AI 翻译` → `5 / 5 · ASR 歌词`）；通过 `AppSettings.welcomeCompleted` 与 `AppDatabase.hasUserData()` / `SecureStore` 检测自动识别升级老用户并跳过，支持在「设置 → 关于 → 欢迎引导」随时重开。
+- **播放页浅色模式与玻璃弹层适配**：新增 `lib/ui/player/player_colors.dart`（`PlayerColors`）及扩展 `AppGlass` / `playerSheetTheme`，播放页背景磨砂渐变、文本、控件、歌词、队列、更多菜单及所有玻璃底部弹层（睡眠模式 / 播放标记 / 选择字幕 / 队列菜单 / 播放速度）全面跟随应用深浅色主题切换。
+- **播放页横屏全屏沉浸布局与系统栏隐藏**：在 `width > height && width >= 480` 下自动切换手机端全屏沉浸双栏布局（无左上返回键、安全区避开全面屏挖孔与四角 R 角死区；左栏封面与底部主控/进度区；右栏顶部左对齐标题、右侧独立滚动歌词或紧凑队列、最右列三点「更多」+ 竖排次级按钮；三点菜单支持「横屏模式 / 竖屏模式」开关并退出恢复系统方向）；新增 `PlayerSystemUi` 与 `MainActivity.kt` 的 `kikoe/system_ui` 通道，仅在横屏播放页期间沉浸式隐藏状态栏与系统导航栏。
+- **播放页合并声道（实时单声道混音）**：播放页三点菜单新增「合并声道 / 关闭合并声道」选项，开启时次级控件行显示关闭按钮；Android 侧通过本地覆写 `packages/just_audio`（`MonoDownmixAudioProcessor` + `MonoChannelConfig`）在 ExoPlayer `AudioSink` 中实时对立体声执行 `(L+R)/2` 等权平均，并由 `AudioChannelStore` 按文件（`workId/trackKey`）持久化到 `audio_channel_preferences` scope。
+- **标点小句换行器、封面动效开关与四作用域调参工作台**：新增 `lib/ui/player/lyric_line_wrapper.dart`（`LyricLineWrapper` / `LyricWrapCache`）、`lib/state/lyric_render_params.dart`（`LyricStyleParams` / `LyricRenderParams`）与 `lib/ui/player/lyric_debug_tuner.dart`（`LyricDebugTunerOverlay`）；「设置 → 歌词」新增「封面歌词切换动画」（`AppSettings.coverLyricTransition`）与「封面与歌词参数入口」（`AppSettings.lyricTunerEnabled` + `AppSettings.lyricRenderParams` 差分持久化），支持在竖屏歌词 / 封面页 / 横屏布局 / 横屏独立歌词四作用域实时微调排版、间距、边界与动效参数并持久保留。
+- **无涟漪播放器按钮**：新增 `PlayerNoRippleButton`（`lib/ui/player/player_common.dart`），统一替换播放页与 `MiniPlayer` 控制按钮的 Material 水波纹反馈。
+- **GitHub Actions 自动 CD 与 Tag Release 流水线**：新增 `.github/workflows/cd.yml`（推送 `master` 自动构建 Release APK 并上传制品），重构 `.github/workflows/release.yml` 支持推送 `v*` Git Tag 自动校验版本一致性与 `CHANGELOG.md`、执行全量分析/测试、构建 `kikoe-<version>+<build>.apk` 并自动创建/更新 GitHub Release（含 `-alpha/-beta/-rc` 自动标为 Pre-release）。
 
 ### Changed
-- **歌词排版默认参数调优与横屏宽容边界**：竖屏歌词采用新默认值（`activeFontSize 24.0 / inactiveFontSize 19.0 / inactiveScale 1.000 / activeFontWeight w600 / inactiveFontWeight w500 / lineHeight 1.25 / cueVerticalPadding 11.0 / followAlignment 0.44 / edgeMinScale 0.92`）；横屏歌词拥有独立默认集合 `LyricStyleParams.landscapeDefaults`（`edgeZoneRatio 0.10 / edgeZoneMaxHeight 36.0 / edgeMinScale 0.95 / edgeMinOpacity 0.25`）与 `RenderLyricEdgeLine` 宽容边界判定（单侧过渡区不超过 20% 视口高、距离判定向句中线靠拢并保底当前句 `minEdgeFactor = 0.85`）；调参窗内边界高度下限放宽至 `8dp`、边界最小透明度上限放宽至 `1.00`。
-
-### Fixed
-- **四项歌词布局与滚动动画问题**：自由滑动时间戳改为零高度叠放（`collapseHeight: false` + 负向百分比平移），不再参与行间距计算或导致起滑瞬间手指下方歌词位移；`LyricEdgeLine` 改为包裹整句而非拆分视觉行；恢复自动滚动时通过过期索引守卫与残余偏移二次收敛严格对齐 `followAlignment` 锚点；调参浮窗移出页面下滑退出手势容器外，避免在封面页拖动浮窗时被下拉关闭手势抢占；横屏左栏窄于 `180dp` 时 `_MainControlsRow` 自动等比 `scaleDown` 防溢出。
-
-### Testing
-- `test/state_test.dart` 与 `test/widget/settings_page_test.dart` 覆盖持久开关、独立横屏配置与报告输出；`test/widget/player_page_test.dart`（69 → **73** 用例）补充自由滚动手指稳定与锚点恢复、封面页全参数调参、横屏独立布局与歌词调参（含 `480×320` 全作用域无溢出）及横屏宽容边界验证；`dart format --output=none --set-exit-if-changed lib test` 0 变更（241 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **915 / 915 全绿**（66 个测试文件）。
-
-## [Unreleased] - 2026-12-06（删除无效「歌词字号」设置并新增歌词页调试调参浮窗）
+- **版本号与发布规范整理**：版本号遵循 SemVer 全阶段格式 `MAJOR.MINOR.PATCH[-(alpha|beta|rc).N]+BUILD`（`+BUILD` 全局严格单调递增），移除 `AppInfo.releaseName` / `AppInfo.displayVersion` 硬编码残留与 `version_consistency_test.dart` 对 `0.1.0/Alpha` 的锁定，并增加 `+BUILD` 范围与 `CHANGELOG.md` 同步守卫。
+- **竖屏播放页三页无缝滑动与歌词排版重构**：竖屏「播放列表（左）｜封面（中）｜歌词（右）」由单一 `AnimationController`（`0..2`）与手势连续驱动（封面 `±24dp` 视差交叉淡化 + 侧页跟手滑入，底部控制栏单实例不动且队列键平滑变色）；封面页标题与单句居中大号歌词（`19sp / w700`）统一左对齐并优化高屏留白分配；歌词页取消左侧额外内边距、`ShaderMask` 改为按整句单位的 `LyricEdgeLine` / `RenderLyricEdgeLine` 左锚定缩小淡化（含横屏宽容边界判定与当前句保底 `0.85`）、自由滑动时间戳悬浮显示且不改变行高、记住每份歌词已对齐偏移与实测行高以实现切回零抽动落位，并应用新默认歌词参数（`24.0sp w600 / 19.0sp w500 / 行高 1.25 / 句间距 11.0dp / 锚点 0.44 / 最小缩放 0.92`）。
+- **设置登录页迁移与组件复用**：抽离 `LoginFormCard`、`ServerSelectorCard` 与 `confirmLogoutDialog`（`lib/ui/settings/server_account_section.dart`），新增 `AccountLoginPage` 替代旧 `ServerSetupPage`；`SettingsSectionCard` / `StackedSettingRow` / `showPlainTextInputDialog` 支持复用与窄屏防溢出。
+- **UI 布局、性能与毛玻璃降级优化**：拆分 `PlaybackController.positionListenable` / `bufferedPositionListenable` 与 `PlayerPage` 局部下拉 `ValueNotifier`，消除高频整页重建；`MiniPlayer` 固定高度移除 `IntrinsicHeight` 并补齐 `RepaintBoundary`；新增 `AppGlass`、`AppEffects.glassEnabledNotifier` 与「设置 → 外观 → 毛玻璃效果」开关，系统「减少动态效果」或关闭开关时自动降级跳过 `BackdropFilter`；`AppShell` 底栏移除无效模糊；更多菜单移除全屏遮罩并改为自适应毛玻璃；睡眠模式改为分钟数输入与 20m / 5m 步进；`WorkSliverGrid` / `WorkGrid` 按父约束分列；`CollectionPage` 浮动胶囊改由实测高度派生留白；搜索词条与联想键增加类型前缀防冲突。
+- **工具链与测试基础设施升级**：Dart SDK 约束升级至 `^3.14.0`、CI/CD 升级至 Flutter `3.50.1`、Gradle `9.5.0`、AGP `9.3.1` 与 Kotlin `2.4.20`（CD/Release 工作流采用 **JDK 21** 解决 AGP 9.3.1 Lint `NoSuchMethodError`）；全仓代码统一 `dart format`；`test/helpers/test_env.dart` 默认使用 `flutter_test` 内置字体与 CI 一致（消除本地双跑），`DownloadEngine` 增加 `debugRetryDelays` 消除单测阻塞等待，合并精简碎片化测试并新增 `dart_test.yaml`。
 
 ### Removed
-- **设置页无效「歌词字号」残留项**：移除 `AppSettings.lyricFontSize` 及「设置 → 歌词」内的「歌词字号」滑块与「示例歌词」预览块，避免设置项与播放页固定/自适应歌词排版脱节。
-
-### Added
-- **歌词页调试模式临时调参小窗口**：新增 `lib/ui/player/lyric_debug_tuner.dart`（`LyricRenderParams`、`LyricDebugTuner`、`LyricDebugTunerOverlay`），仅在 `kDebugMode` 下于竖屏歌词顶栏及横屏右侧栏显示调参按钮；点击可弹出支持拖动、折叠、半透明透视、分 4 页签调节全部歌词渲染参数（字号/字重/缩放/行高/字距/小句换行、边距/锚点/边缘淡化与缩小、透明度/时间戳锁定预览、切句与滚动动画/进度条参数）的小窗口，并支持一键复制参数摘要及单项/全部恢复默认。`LyricLineWrapper` / `LyricWrapCache` 同步支持 `clauseWrap` 实时对比开关。
-
-### Testing
-- 更新 `test/state_test.dart` 与 `test/widget/settings_page_test.dart` 确认不再存在「歌词字号」设置，扩充 `test/lyric_line_wrapper_test.dart` 覆盖 `clauseWrap: false`，`test/widget/player_page_test.dart` 新增调试调参小窗口全交互与紧屏无溢出用例（68 → **69**）；`dart format --output=none --set-exit-if-changed lib test` 0 变更（240 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **911 / 911 全绿**（66 文件）。
-
-## [Unreleased] - 2026-12-05（播放页竖屏三页无缝滑动、单句封面歌词与歌词排版动画重构）
-
-### Added
-- **封面页歌词切换动画开关**：`AppSettings` 新增 `coverLyricTransition`（默认开启），「设置 → 歌词」新增「封面歌词切换动画」开关，可随时开启或关闭封面页单句歌词切句时的垂直位移、淡出 3D 向上仰翻透视、毛玻璃允许下的逐渐高斯模糊与淡入淡出过渡。
-- **标点小句稳定换行器**：新增 `lib/ui/player/lyric_line_wrapper.dart`（`LyricLineWrapper` / `LyricWrapCache`），优先按中/日/英标点切分小句作为整体自动换行（单小句宽度超过显示区时回退常规换行），按最大激活字体预先确定换行位置，消除播放态切换时的文本重排跳动。
-- **无涟漪播放器按钮**：新增 `PlayerNoRippleButton`（`lib/ui/player/player_common.dart`），以轻量化缩放与透明度反馈替代 Material 水波纹。
-
-### Changed
-- **竖屏三页横向无缝滑动与视差交叉过渡**：竖屏将「播放列表页（左）｜封面页（中）｜歌词页（右）」整合为单一连续横向手势与动画控制器（`0..2`），过渡沿用封面 `±24dp` 视差淡化 + 侧页跟手滑入淡入；播放列表页顶栏移除「播放列表」标题字样仅保留收起按钮；底部固定进度条与主控行单实例不动，底部播放列表按键随滑动进度平滑变色（横屏队列切换同步平滑变色）；竖屏队列行关闭左滑移除以避免与右滑/左滑切页手势冲突。
-- **封面页单句左对齐大号歌词与紧凑间距**：封面页曲目标题、作品名、路径与歌词统一改为左对齐；有歌词且纵向空间充裕时，`_CoverPageLayout` 保持封面与标题行紧密相邻并将多余留白主要分配给封面顶距，使「封面 + 标题」整体适当下移、单句歌词区域保持紧凑不空旷（小屏保持基础间距不挤压）；`PlayerLyricsPreview` 改为仅展示当前一句歌词、在歌词预览区域内上下居中、字号字重对齐歌词页激活态（`19sp / w700`）并共用标点小句换行规则。
-- **歌词页对齐、字重、按行边界过渡与平滑纵移**：`FullLyricsView` 左内边距清零（与竖屏/横屏标题行严格左对齐），非当前歌词与纯文本歌词字重由 `w500` 提升至 `w600`；移除 `ShaderMask` 像素渐变裁切，改由 `LyricEdgeLine` / `RenderLyricEdgeLine` 按单个视觉行为单位在视口上下边界执行左锚定缩小与淡化；自由滑动时对应起始时间置于每句歌词上方；时间戳展开/收起、当前句进度条显隐与标题区高度变化均带平滑上下位置过渡。
-- **播放器控制按钮去涟漪**：播放页顶栏、次级动作、主控制行、播放/暂停、队列按钮与 `MiniPlayer` 控制按钮全部移除 Material 涟漪，播放页深/浅主题同步禁用 `splashFactory`，歌词点击跳转改用无涟漪手势。
+- **设置页无效「歌词字号」残留**：移除 `AppSettings.lyricFontSize` 与「设置 → 歌词」中已失效的「歌词字号」滑块及示例预览框。
+- **旧版登录页与死代码清理**：移除 `ServerSetupPage`（`lib/ui/settings/server_setup_page.dart`）、`CategoryListPage`、`WorkLayout` / `WorkLayoutToggle` / `WorkRail` 与重复 `AppSpacing.radius*`；封面左右滑实验手势抽离至 `CoverScrubHost`。
 
 ### Fixed
-- 修复 `PlayerPage` 切换队列/歌词时外层下滑手势包裹条件分支变化导致 `Scaffold` / `PlayerBackground` / 横屏 `AnimatedSwitcher` 意外重建的问题。
-- 修复从封面页切回歌词页时 `FullLyricsView` 从顶部 `0` 偏移重建并触发 220ms 扫描动画 + 320ms `ensureVisible` 动画导致歌词抽动的问题：按歌词文档记忆已对齐偏移与实测行高作为 `ScrollController.initialScrollOffset`，首次进入/切换歌词采用零动画瞬时落位并支持双向懒加载扫描，停留在歌词页时的常规切句与自动恢复跟随继续保持平滑滚动。
-
-### Testing
-- 新增 `test/lyric_line_wrapper_test.dart`（8 用例），扩充 `test/widget/player_page_test.dart`（62 → **68**）、`test/widget/settings_page_test.dart`（5 → **6**）与 `test/widget/mini_player_test.dart`；`dart format --output=none --set-exit-if-changed lib test` 0 变更（239 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **910 / 910 全绿**（66 个测试文件）。
-
-## [Unreleased] - 2026-12-05（播放页手机端横屏沉浸重构、更多菜单横竖屏切换与 14px 溢出修复）
-
-### Changed
-- **手机端横屏沉浸 chrome 与安全区**：横屏移除左上角收起按键与整行顶栏，左栏展示封面与底部进度条/主控制区，右栏顶部左对齐各级标题（`10dp` 左内边距与歌词文本左缘对齐）下方展示全屏滚动歌词，最右侧一列顶部为三点「更多」、底部为竖排次级功能按钮；根据 `media.padding` 与四角 R 角保底安全边距（横向 28dp / 紧宽 20dp，纵向 8~14dp）避开摄像头挖孔与曲面 R 角死区。
-- **横屏队列重构**：横屏打开播放列表时保持左栏封面/控制区、右栏顶部标题与右列三点/竖排功能按钮不变，仅将标题行下方的歌词区切换为紧凑队列头栏 + `PlayerQueueList`。
-- **方向切换入口**：`PlayerSystemUi` 新增 `setPreferredLandscape`，播放页三点菜单新增「横屏模式 / 竖屏模式」开关（自动旋转与手动切换均可工作，退出播放页自动清空方向锁定）。
-
-### Fixed
-- 修复 `_MainIconButton` 在未启用紧凑内边距时叠加 `IconButton` 默认 `EdgeInsets.all(8)` 导致 `360×800`（`1080×2400 @ 3x`）标准手机竖屏下 `_MainControlsRow` 右侧溢出 `14px` 的问题。
-
-### Testing
-- `test/widget/player_page_test.dart` 新增并更新手机横屏无返回键/悬浮更多键/挖孔 R 角避让、仅替换右栏的队列布局、`360×800` / `320×720` 无溢出以及三点菜单「横屏 / 竖屏模式」切换与退出恢复方向用例（60 → **62**）；`dart format --output=none --set-exit-if-changed lib test` 0 变更、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **895 / 895 全绿**（65 文件）。
-
-## [Unreleased] - 2026-12-02（播放页横屏适配、浅色模式与横屏沉浸式系统栏）
-
-### Added
-- **播放页浅色模式**：新增 `lib/ui/player/player_colors.dart`（`PlayerColors`），播放页与 `PlayerBackground`、`PlayerCoverArea`、`PlayerLyricsPreview`、`FullLyricsView`、`PlayerQueueList`、`PlayerQueueItem`、更多菜单及所有玻璃弹层（睡眠模式 / 播放标记 / 选择字幕 / 队列菜单 / 播放速度）全面跟随应用深浅色主题切换；`AppGlass.sheetOverlayColor` 与 `playerSheetTheme` 同步支持浅色半透明遮罩（0.84 / 降级 0.96）与系统状态栏图标反色。
-- **播放页横屏双栏布局**：在 `width > height && width >= 480` 下自动切为横屏分栏视图——无歌词时左封面右标题+控制区，有歌词时左封面+标题（按真实比例分配高度）右全屏滚动歌词+控制区，播放队列时左正在播放+主控右 `PlayerQueueList`；适配短屏横屏（`height < 460`）与 `480×320 + 1.8×` 字号下控件紧凑收敛，弹层支持竖向滚动，并保持横屏垂直下滑与系统返回层级（无二级歌词层时收起队列后直接退出）。
-- **播放页横屏沉浸式隐藏状态栏与导航栏**：新增 `lib/ui/player/player_system_ui.dart` 并在 `MainActivity.kt` 注册 `kikoe/system_ui` 通道，播放页进入横屏时调用 `WindowInsetsControllerCompat` 沉浸式隐藏状态栏与系统导航栏（边缘滑动可临时呼出，Android 9–14 同步适配 `SHORT_EDGES` 挖孔屏，保持 targetSdk 36 edge-to-edge），仅作用于横屏播放页并在切回竖屏或退出播放页时自动恢复。
-
-### Testing
-- `test/theme_test.dart` 新增 `PlayerColors` 深浅双模式对比度断言（6 → **7**）；`test/widget/player_sheets_test.dart` 新增浅色毛玻璃弹层与 `640×360 + 1.3×` 横屏短屏弹层用例（8 → **10**）；`test/widget/player_page_test.dart` 补充深浅双模式、横屏三种分栏、`480×320 + 1.8×`、系统返回、下滑退出与横屏沉浸式系统栏切换/恢复用例（52 → **60**）。
-- `dart format --output=none --set-exit-if-changed lib test` 0 变更；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **893 / 893 全绿**（65 个测试文件）；`:app:compileDebugKotlin` 编译通过。
-
-## [Unreleased] - 2026-12-01（设置登录页迁移与旧版登录页弃用）
-
-### Changed
-- **设置登录页迁移**：
-  - 将欢迎页（`WelcomePage`）的登录框与服务器选择卡片抽取为共享组件 `LoginFormCard`、`ServerSelectorCard` 与 `confirmLogoutDialog`（位于 `lib/ui/settings/server_account_section.dart`），移除旧版 `ServerSelectionCard` 与 `AccountLoginCard`。
-  - 新增 `AccountLoginPage`（`lib/ui/settings/account_login_page.dart`）替代原 `ServerSetupPage`：沿用欢迎页的简洁登录表单（主框优先、无冗余免登录说明、支持账号登录与 ASMR One 游客登录）及下方服务器选择卡片（支持预设/自定义地址、测试连接与「保存服务器」免登录切换）。
-  - 弃用并删除 `lib/ui/settings/server_setup_page.dart`（`ServerSetupPage`），更新 `AppRoutes.accountLogin` / `openAccountLogin`、`SettingsPage` 与 `ProfilePage` 入口。
-
-### Testing
-- 删除 `test/widget/server_setup_page_test.dart`，新增 `test/widget/account_login_page_test.dart`（4 用例：登录框布局与无冗余说明、空用户名校验与登录状态流转、自定义服务器隐藏游客按钮/测试连接/保存地址、设置页跳转入口）。
-- `dart format --output=none --set-exit-if-changed lib test` 0 issue；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **882 / 882 全绿**。
-
-## [Unreleased] - 2026-12-01（测试流程优化与冗余用例精简）
-
-### Changed
-- **测试基础设施与 CI 流程优化**：
-  - `test/helpers/test_env.dart` 的 `loadTestFonts()` 默认不再加载宿主机中文字体，与 CI（`ubuntu-latest`）环境保持一致，免除本地质量门禁双跑两遍 `flutter test`（需截图排查时可显式设置 `KIKOE_TEST_LOAD_FONTS=1` 或 `KIKOE_TEST_FONT=<path>`）。
-  - `DownloadEngine` 新增 `@visibleForTesting debugRetryDelays`，消除下载重试单测的 6 秒真实阻塞等待；`settleRealAsync` 默认等待由 80ms 优化为 20ms；`asr_subtitle_library_test` 改为按条件早退的 `drainUntil`。
-  - 合并 8 个碎片化微型测试文件以降低 Isolate 启动开销（测试文件 73 → 65）；新增 `dart_test.yaml`；`.github/workflows/ci.yml` 与 `release.yml` 切换为 `--reporter github`。
-
-### Testing
-- 在保留全部核心业务、API、数据库、安全与设计规范守卫的前提下，削减/合并 50 条纯样式微粒、空壳或高度重叠的测试项，全量测试由 932 精简至 **882 / 882**，本地单次与完整门禁耗时显著降低。
-- `dart format --output=none --set-exit-if-changed lib test` 0 issue；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **882 / 882 全绿**。
-
-## [Unreleased] - 2026-12-01（播放页合并声道与按文件持久化）
-
-### Added
-- **播放页合并声道（单声道混音）**：
-  - 播放页右上角三点菜单新增「合并声道 / 关闭合并声道」选项；仅在开启时于次级控件行显示关闭按钮（点击直接关闭，无文字徽标、无底部 SnackBar 提示）。
-  - Android 侧通过本地覆写 `packages/just_audio`（`MonoDownmixAudioProcessor` + `MonoChannelConfig`）在 ExoPlayer `AudioSink` 中对 16-bit / Float PCM 立体声实时执行 `(L+R)/2` 等权平均输出，经 `kikoe/audio_channel` `MethodChannel` 即时切换，无需重新加载音频。
-  - 新增 `AudioChannelStore`，按文件（`workId/trackKey`）将开关状态持久化到 SQLite `documents` 表的 `audio_channel_preferences` scope；`KikoPlaybackController` 在切歌、恢复队列及清空队列时自动同步对应文件的声道状态。
-
-### Testing
-- 新增 `test/audio_channel_store_test.dart`（2 用例：按文件持久化、`KikoPlaybackController` 切歌同步与原生桥接调用）及 `test/widget/player_page_test.dart`（2 用例：菜单开启/次级行关闭与 320px 窄屏无溢出）。
-- 合入 `master` 后 `flutter test` 全量 **932 / 932** 通过；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter build apk --debug --no-pub` 编译通过。
-
-## [Unreleased] - 2026-12-01（UI 布局、性能与一致性专项优化）
-
-### Changed
-- **播放与页面重建优化**：
-  - `PlaybackController` 拆分独立的 `positionListenable` / `bufferedPositionListenable`（`ValueListenable<Duration>`），220ms 进度回调与缓冲更新不再触发整页 `ChangeNotifier.notifyListeners()`；
-  - `PlayerPage` 下滑退出改由局部 `ValueNotifier` + `ValueListenableBuilder(child: ...)` 驱动 `AnimatedSlide`，跟手拖动每帧不再重建整棵播放页；移除 `LayoutBuilder` 内写入 `_coverAreaHeight` 的布局期副作用；`AnimatedSwitcher` 切层补充 `RepaintBoundary` 与旧子树的 `IgnorePointer` + `ExcludeFocus`；
-  - `MiniPlayer` 移除 `IntrinsicHeight`，固定 `SizedBox(height: 62)` 并使用 `context.select` 精确订阅字段；`MarqueeText`、`PlayerBackground`、`MiniPlayer` 进度条、`PlayerLyricsPreview` 与 `_SmoothLineProgress` 增加 `RepaintBoundary`。
-- **玻璃效果统一与性能降级**：
-  - 新增 `AppGlass` 设计 token 与 `GlassContainer.pill` 工厂、`AppEffects.glassEnabledNotifier`，统一弹窗/胶囊/AppBar 的模糊半径与降级回退；
-  - 新增「设置 → 外观 → 毛玻璃效果」开关（`AppSettings.enableGlassEffects`），关闭或系统开启「减少动态效果」时自动跳过 `BackdropFilter` 创建（含 `glassAppBar`、`GlassContainer`、首页/资料库胶囊与 `showPlayerGlassSheet`）；
-  - `AppShell` 底栏在不透明主体场景下移除无效 `BackdropFilter`，改用半透明背景 + 顶边框以减少无内容模糊的 GPU 开销；`LyricSourceSheet` 与队列条目弹层统一改用 `showPlayerGlassSheet`；播放页右上角更多菜单移除半透明全屏遮罩，菜单自身背景改用 `GlassContainer` 毛玻璃（降级回落不透明），并调整为前置小图标左对齐、文字在图标后区域居中对齐；睡眠模式面板时长选择改为分钟数输入框 + 前后 20 分钟粗调与 5 分钟微调步进按钮。
-- **响应式与大字号适配**：
-  - `WorkSliverGrid` / `WorkGrid` 改用 `SliverLayoutBuilder` / `LayoutBuilder` 依据父约束宽度计算列数，适配分屏、窄窗与嵌套容器；
-  - 首页搜索输入行、已选词条行、联想行、通用 pill 与播放页进度时间行改用 `ConstrainedBox(minHeight: ...)` 或合理的 `1.3x` 输入/辅助标签缩放上限；
-  - `ProfilePage` 存储占用副标题移除 `FittedBox`，改用自动换行省略；`CollectionPage` 浮动胶囊改由实测高度派生列表底部留白与空态内边距，消除 8 处硬编码耦合；`WorkDetailPage` 顶部返回行加速淡入，消除初期透明重影；
-  - 首页词条与联想行 `ValueKey` 补充类型前缀（`home-token-<type>:<name>` / `home-suggest-<type>:<name>`），避免同名标签/声优/社团键冲突，历史回填按完整 `dslQuery` 去重。
-
-### Removed / Cleanup
-- 移除死代码 `CategoryListPage`、`WorkLayout` / `AppSettings.workLayout` / `WorkLayoutToggle`、`WorkRail` / `WorkRailSkeleton` 与重复 `AppSpacing.radius*`，统一使用 `AppRadius`；封面左右滑微调实验手势从 `PlayerPage` 主树抽离至 `CoverScrubHost`（`lib/ui/player/player_scrub_overlay.dart`）并保留完整恢复条件说明。
-
-### Fixed
-- `AGENTS.md` §7.1 同步修正：详情页返回行使用纯色渐变过渡，不使用 `BackdropFilter`。
-
-### Testing
-- 新增 `test/widget/work_grid_test.dart`（2 用例）并扩充 `home_search_test.dart`、`home_page_test.dart`、`app_shell_test.dart`、`collection_page_test.dart`、`mini_player_test.dart`、`player_page_test.dart`、`player_sheets_test.dart`、`profile_page_test.dart`、`settings_page_test.dart`（+13 用例，总计 **928 / 928**）；覆盖父约束分列、`1.8x` 大字号无溢出、同名标签/声优键隔离、毛玻璃降级、无 `IntrinsicHeight`、跟手下滑零整页重建；本轮未重新构建 APK，版本保持 `0.1.0-alpha.12+12`。
-
-## [Unreleased] - 2026-12-01（修复播放页下滑黑屏）
-
-### Fixed
-- **播放页下滑过程背景为黑**：`AppRoutes.player` 的 `PageRouteBuilder` 使用默认
-  `opaque: true`，播放页入场动画完成后 Overlay 会把下层 AppShell 移出舞台；
-  页内跟手下滑（`AnimatedSlide`）期间尚未触发路由反向动画，因此播放页下滑
-  露出的区域只能渲染为黑色。路由改为 `opaque: false` 后，下层界面在播放页
-  打开期间保持渲染，下滑时正常透出原界面；路由自带的 `ModalBarrier` 继续
-  拦截下层交互，`barrierColor` 仍为 null，不额外压暗。
-- 新增 `test/widget/player_page_test.dart` 回归「真实播放页路由下滑过程中
-  下层界面保持渲染（非黑屏）」：走 `AppRoutes.openPlayer` 真实路由，打开后
-  与下划 100dp 时断言下层启动页仍在舞台（opaque 路由时断言失败），松手低于
-  阈值回弹。
-
-### Testing
-- 在五步欢迎引导页基础上 `flutter test` **915 / 915**（系统字体与
-  `KIKOE_TEST_SKIP_FONTS=1` 两种模式均通过）；`flutter analyze --no-fatal-infos`
-  0 error / 0 warning。
-- 本轮未重新构建 APK，版本保持 `0.1.0-alpha.12+12`；现有 alpha.12 APK 不包含
-  本次修复，设备视觉验收待下一版构建。
-
-## [Unreleased] - 2026-12-01（五步欢迎引导页与初步设置）
-
-### Added
-- **五步欢迎引导页（`WelcomePage`）**：全新安装冷启动直接进入 5 步向导（删去原介绍页）：
-  1. `1 / 5 · 登录`：主登录框占主体、去除冗余免登录说明，支持账号登录与 ASMR One 游客登录
-     （成功后自动推进），服务器选择（ASMR One / ASMR 200 / 自定义 + 连接测试）放在登录框下方，
-     底部「下一步」与顶部「跳过」均可非阻塞跳过；
-  2. `2 / 5 · 外观与隐私`：独立页面配置主题模式、主题色、模糊 NSFW 封面、首页隐藏 R18；
-  3. `3 / 5 · 播放与下载`：独立页面配置音质偏好（原声 / 压缩）、边听边缓存、仅 Wi-Fi 下载；
-  4. `4 / 5 · AI 翻译`：独立页面配置启用开关、目标语言、默认文本渠道（`Index` / `Bing 免费` / `LLM`）、
-     Index 模型尺寸（`2B` / `9B` / `35B-A3B`）、LLM Endpoint 与普通文本 API Key；
-  5. `5 / 5 · ASR 歌词`：独立页面配置选填语音识别（阿里云百炼 / OpenAI 兼容 / 服务地址 /
-     普通文本 API Key / 识别语言）。
-  四个设置独立页均配顶部说明横幅与逐项清晰功能说明。
-- **升级用户自动识别与重开入口**：`AppSettings.welcomeCompleted` 配合
-  `AppDatabase.hasUserData()` 及 `AppServices.bootstrap()` 检测已有设置、安全存储凭据、
-  标记/歌单/数据库记录，老用户升级自动跳过欢迎页；可在「设置 → 关于 → 欢迎引导」随时重开。
-- **测试回归**：新增 `test/widget/welcome_page_test.dart`（8 用例，含登录页结构/无冗余说明断言
-  及 `320×640 + 1.8×` 五步无溢出），扩充 `state_test.dart`、`app_services_test.dart`、
-  `backup_service_test.dart` 与 `settings_page_test.dart`（全仓共 914 用例且双字体全绿）。
-
-### Changed
-- **设置与账号组件复用**：抽离 `ServerAccountController`、`AuthStatusBanner`、
-  `ServerSelectionCard`、`AccountLoginCard`（`lib/ui/settings/server_account_section.dart`）
-  与公共设置卡片/弹窗组件（`lib/ui/settings/settings_widgets.dart`）；`TranslationController`
-  新增整组文本渠道同步与 `flush()`；备份导入导出排除 `welcomeCompleted`。
-- **交互与布局细节修复**：`WelcomePage` 底栏移入 `Scaffold.bottomNavigationBar`
-  避免登录 `SnackBar` 遮挡按钮；修复「自定义服务器」未填地址时 `isAsmrOne` 误显游客登录；
-  `SettingsSectionCard` 使用 `Material` 容器以支持 `ListTile` 墨水溅射效果、卡片与堆叠标题
-  补充 `Expanded` 修复窄屏大字号下 `Ahem` 字体 `1.0 px` 溢出；`showPlainTextInputDialog`
-  改用 `StatefulWidget` 托管控制器以修复退出动画期 `dispose` 竞态。
+- **播放页下滑黑屏**：`AppRoutes.player` 显式设为 `opaque: false`，页内跟手下滑期间保持下层 AppShell 渲染不露黑底。
+- **歌词滚动、锚点与小屏溢出**：自由滚动时间戳改为零高度叠层（`Positioned + FractionalTranslation`），消除起滑位移；`_performFollow` 与 `_animateEnsureVisible` 增加过期索引守卫与残余偏移二次收敛，严格对齐 `followAlignment`；调参浮窗移出下滑退出手势容器外防冲突；`_MainIconButton` 去除默认内边距消除 `360×800` 下 `14px` 右侧溢出；横屏 `<180dp` 左栏 `_MainControlsRow` 自动 `scaleDown` 防溢出；`PlayerPage` 切页保持外层下滑手势容器稳定不误重建 `Scaffold` / `PlayerBackground`。
+- **ASR 歌词主文件名点号切分与迁移**：`LyricKey.stemOf` 只剥离最后一个点后的可识别音频/字幕扩展名（`foo.bar.mp3` → `foo.bar`），启动时自动将旧错误截断前缀迁移至规范 key 且防止 `foo` → `foo.bar` 前缀叠写。
+- **CI 测试字体可移植性与台本错误态**：搜索/排序面板滚动断言改为定位自身 `Scrollable` key，台本文档错误态改为可滚动避免窄屏溢出。
+- **GitHub CD APK 构建失败**：将 `.github/workflows/cd.yml` 与 `release.yml` 的运行时 Java 版本由 `17` 升级至 `21`，修复 AGP 9.3.1 `lintVitalAnalyzeRelease` 阶段 `CommentDetector` 调用 JDK 21 `List.removeLast()` 引发的崩溃。
 
 ### Documentation
-- 同步更新 `AGENTS.md`、`README.md`、`docs/QA.md`、`docs/ARCHITECTURE.md`、
-  `docs/CONVENTIONS.md`、`docs/ROADMAP.md`。
-
-## [Unreleased] - 2026-11-25（升级 Gradle 与 Dart SDK 适配 Flutter 3.50.1）
-
-### Changed
-- **Dart SDK 与 CI 环境**：`pubspec.yaml` Dart SDK 约束升级至 `^3.14.0`；
-  GitHub Actions（`ci.yml` / `cd.yml` / `release.yml`）升级至 Flutter `3.50.1`，
-  分析步骤使用 `flutter analyze --no-fatal-infos`。
-- **Android Gradle 工具链**：Gradle Wrapper 升级至 `9.5.0`、Android Gradle
-  Plugin 升级至 `9.3.1`、Kotlin Gradle Plugin 升级至 `2.4.20`；
-  `android/gradle.properties` 按 Flutter 3.50.1 模板配置 `android.newDsl=false`、
-  `android.builtInKotlin=false` 及 `kotlin.incremental=false`（规避 Windows 跨盘符
-  Pub Cache 增量路径转换异常）；`android/app/build.gradle.kts` 移除显式
-  `kotlin-android` 声明并迁移至 `kotlin { compilerOptions { jvmTarget } }`。
-- **Flutter 3.50 / Dart 3.14 适配**：`app_theme.dart` 显式导入
-  `CupertinoPageTransitionsBuilder`；`player_page.dart` 对
-  `package:flutter/material.dart` 隐藏新增同名符号 `RepeatMode`；修复 4 处
-  `unawaited_return_in_try_block`（`return await`）；设置卡片与暗色玻璃弹层补齐
-  `Material` 祖先以满足 `ListTile` 断言。
-
-## [Unreleased] - 2026-11-25（自动 CD 构建 APK）
-
-### Added
-- **GitHub Actions 自动 CD**：新增 `.github/workflows/cd.yml`，推送到 `master`
-  （纯文档改动自动跳过）或手动触发时自动执行版本单一来源校验、`flutter analyze`
-  与 `flutter build apk --release`，上传 APK 与 SHA256 为构建产物（保留 14 天）；
-  可选签名 secrets 与既有 `release.yml` 一致，未配置时 debug 签名仅限内部验证。
-
-### Documentation
-- `docs/PROJECT_MANAGEMENT.md` 补充自动 CD 流水线说明。
-
-## [Unreleased] - 2026-11-25（全量代码格式化）
-
-### Changed
-- **代码格式**：使用 Flutter 3.32.5 / Dart 3.8.1 的 `dart format` 统一格式化
-  `lib/` 与 `test/`（95 个文件，仅空白 / 换行 / 尾随逗号调整，无行为变化）；
-  `dart format --set-exit-if-changed` 现在通过，`flutter analyze` 0 issue。
-
-## [Unreleased] - 2026-11-24（CI 测试可移植性 / 文档弹层错误态）
-
-### Fixed
-- **CI `Unit & widget tests` 4 个用例失败**（`home_search_test` ×2、
-  `script_document_sheet_test`、`detail_file_tree_test`）：测试辅助 `loadTestFonts()`
-  依赖宿主机真实字体，GitHub Runner（ubuntu-latest）没有 CJK 字体时静默退化为
-  `flutter_test` 方块字体，按 SimHei 度量校准的像素 / 懒加载断言随之失败。
-  修复后测试与字体度量解耦：高级搜索 / 排序面板的 `ListView` 增加稳定 key，
-  测试滚动面板自己的 `Scrollable`（不再 `find.byType(Scrollable).first/last`）；
-  详情副行「已下载图标内联」用例改用加宽行面。新增 `KIKOE_TEST_SKIP_FONTS=1`
-  复现 CI 字体环境、`KIKOE_TEST_FONT=<path>` 指定字体；找不到系统字体时打印告警。
-- **台本文档错误态溢出**：读取失败文案较长时，`Center > Column` 在窄屏 / 大字号下
-  触发 `RenderFlex overflowed`；错误态改为可滚动 `SingleChildScrollView`。
+- 同步重构 `docs/PROJECT_MANAGEMENT.md`、`AGENTS.md`、`CONTRIBUTING.md`、`docs/CONVENTIONS.md`、`docs/ROADMAP.md`、`docs/ARCHITECTURE.md`、`docs/DB_SCHEMA.md`、`README.md` 与 `docs/QA.md`，确立全阶段 SemVer、单调 `+BUILD`、JDK 21 构建与 Tag 自动 Release 规范。
 
 ### Testing
-- `flutter test` 在「加载系统字体」与 `KIKOE_TEST_SKIP_FONTS=1` 两种模式下均
-  通过（修复时 887 / 887；并入 ASR 回归后 893 / 893）；`flutter analyze` 0 issue。
+- 全量门禁：`dart format --output=none --set-exit-if-changed lib test` 0 变更（241 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **915 / 915** 全绿（66 个测试文件；`version_consistency_test.dart` 覆盖全阶段 SemVer、`+BUILD` 约束与 `CHANGELOG.md` 同步守卫）。
 
-## [Unreleased] - 2026-11-24（ASR 歌词主文件名点号修复）
-
-### Fixed
-- **ASR 歌词主文件名切分**：主文件名只在**最后一个点**之后、且后缀是可识别音频 /
-  字幕扩展名时去掉，`foo.bar.mp3` 的歌词 key 为 `foo.bar`（不再被截成 `foo`）；
-  归一化改为幂等，播放页与 ASR 侧对同一曲目得到相同 key，播放时能正常找到 ASR 字幕。
-- **旧字幕自动迁移**：启动时按 `.asr.meta.json` 的 `trackTitle` 重新规范化旧 key，
-  把 `<workId>-<旧 token>.asr.*` 迁移到正确前缀（中文 / 空格 token 同样支持）；
-  修复 `foo` → `foo.bar` 迁移时新旧前缀互相包含、文件被叠成 `foo.bar.bar` 的边界。
 ## [0.1.0-alpha.12] - 2026-11-24
 
 ### Fixed

@@ -1,6 +1,6 @@
-# 架构说明（Kikoe Alpha 0.1.0-alpha.12）
+# 架构说明（Kikoe）
 
-> 配套文档：[AGENTS](../AGENTS.md) · [CONVENTIONS](CONVENTIONS.md) ·
+> 当前版本号见 `pubspec.yaml` / `AppInfo.version`。配套文档：[AGENTS](../AGENTS.md) · [CONVENTIONS](CONVENTIONS.md) ·
 > [DB_SCHEMA](DB_SCHEMA.md) · [PROJECT_MANAGEMENT](PROJECT_MANAGEMENT.md) ·
 > [ROADMAP](ROADMAP.md) · [QA](QA.md)
 >
