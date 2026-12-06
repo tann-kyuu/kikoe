@@ -5,25 +5,34 @@ import 'dart:ui' as ui show lerpDouble;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:provider/provider.dart';
 
 import '../../core/utils/format_utils.dart';
 import '../../core/utils/subtitle_parser.dart';
+import '../../state/app_settings.dart';
 import '../../state/playback/playback_controller.dart';
+import 'lyric_debug_tuner.dart';
 import 'lyric_line_wrapper.dart';
 import 'player_colors.dart';
 
 /// 歌词模式主区域：左对齐（与标题行左缘一致）、按标点小句及最大字号稳定换行、
-/// 上下边界按视觉行单位缩小与淡化、自由滑动时时间置于对应行上方并带平滑位移动画。
+/// 上下边界按单句整体缩小与淡化、自由滑动时时间零占位浮放于句上方。
 ///
-/// - 进入歌词模式后**立即跟随滚动**到当前行（列表懒加载时自动向下扫描）；
+/// - 进入歌词模式后**立即跟随滚动**到当前行（列表懒加载时自动双向扫描）；
 /// - 点击歌词行 → seek（无 Material 水波纹）；
-/// - 自由滑动后停止跟随，对应时间平滑展开显示在每句歌词上方；**4 秒无任何操作自动恢复跟随**；
+/// - 自由滑动后停止跟随，对应时间零高度占位渐显在每句歌词上方，不触发行高与位置跳动；
+///   **4 秒无任何操作自动恢复跟随并精确对齐垂直锚点**；
 /// - 当前行下方细进度条平滑展开/收起，展示「当前行 → 下一行」的时间进度；
 /// - 无歌词时只显示极简空态，不提供生成 ASR 的入口。
 class FullLyricsView extends StatefulWidget {
-  const FullLyricsView({super.key, required this.controller});
+  const FullLyricsView({
+    super.key,
+    required this.controller,
+    this.isLandscape = false,
+  });
 
   final PlaybackController controller;
+  final bool isLandscape;
 
   /// 用户停止操作后自动恢复跟随的等待时长。
   static const Duration followResumeDelay = Duration(seconds: 4);
@@ -37,22 +46,28 @@ class _LyricScrollMemo {
     required this.cueIndex,
     required this.pixels,
     required this.avgCueHeight,
+    required this.followAlignment,
   });
 
   final int cueIndex;
   final double pixels;
   final double avgCueHeight;
+  final double followAlignment;
 }
 
 class _FullLyricsViewState extends State<FullLyricsView> {
-  /// 按歌词文档实例记忆最近一次已对齐的滚动位置：从封面页切回歌词页时直接以
-  /// 上次位置（或按行高推算的位置）初始化滚动偏移，避免先落到顶部再抽动滚动。
-  static final Expando<_LyricScrollMemo> _scrollMemos =
-      Expando<_LyricScrollMemo>('kikoe_lyric_scroll_memo');
+  /// 按歌词文档实例与竖/横屏模式分别记忆最近一次已对齐的滚动位置：从封面页切回歌词页
+  /// 时直接以上次位置（或按行高推算的位置）初始化滚动偏移，避免先落到顶部再抽动滚动。
+  static final Expando<_LyricScrollMemo> _portraitScrollMemos =
+      Expando<_LyricScrollMemo>('kikoe_portrait_lyric_scroll_memo');
+  static final Expando<_LyricScrollMemo> _landscapeScrollMemos =
+      Expando<_LyricScrollMemo>('kikoe_landscape_lyric_scroll_memo');
 
   static const double _defaultCueHeight = 54.0;
   static const double _defaultInitialLead = 200.0;
 
+  AppSettings? _settings;
+  bool _scrollInitialized = false;
   late final ScrollController _scrollController;
   final Map<int, GlobalKey> _itemKeys = <int, GlobalKey>{};
   final LyricWrapCache _wrapCache = LyricWrapCache();
@@ -64,31 +79,97 @@ class _FullLyricsViewState extends State<FullLyricsView> {
   int _followRetries = 0;
   int _currentIndex = -1;
   SubtitleDocument? _lastLyric;
+  LyricStyleParams _lastParams = LyricStyleParams.defaults;
+  bool _lastPreviewTimestamps = false;
 
   /// 自由滚动后「无操作 4 秒自动恢复跟随」的计时器。
   Timer? _followResumeTimer;
 
+  Expando<_LyricScrollMemo> get _scrollMemos =>
+      widget.isLandscape ? _landscapeScrollMemos : _portraitScrollMemos;
+
+  LyricStyleParams get _styleDefaults => widget.isLandscape
+      ? LyricStyleParams.landscapeDefaults
+      : LyricStyleParams.defaults;
+
+  LyricStyleParams get _params {
+    final root =
+        _settings?.lyricRenderParams ?? LyricDebugTuner.instance.params;
+    return root.forLyrics(isLandscape: widget.isLandscape);
+  }
+
+  bool get _previewTimestamps => LyricDebugTuner.instance.previewTimestamps;
+
   @override
   void initState() {
     super.initState();
-    final lyric = widget.controller.lyric;
-    final initialOffset = _initialScrollOffsetFor(
-      lyric,
-      widget.controller.position,
-    );
-    _scrollController = ScrollController(initialScrollOffset: initialOffset);
+    LyricDebugTuner.instance.addListener(_onDebugTunerChanged);
     widget.controller.positionListenable.addListener(_onPositionChanged);
   }
 
-  static double _initialScrollOffsetFor(
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    AppSettings? nextSettings;
+    try {
+      nextSettings = Provider.of<AppSettings>(context, listen: false);
+    } catch (_) {
+      nextSettings = null;
+    }
+    if (!identical(_settings, nextSettings)) {
+      _settings?.removeListener(_onDebugTunerChanged);
+      _settings = nextSettings;
+      _settings?.addListener(_onDebugTunerChanged);
+    }
+    if (!_scrollInitialized) {
+      _scrollInitialized = true;
+      _lastParams = _params;
+      _lastPreviewTimestamps = _previewTimestamps;
+      final lyric = widget.controller.lyric;
+      final initialOffset = _initialScrollOffsetFor(
+        lyric,
+        widget.controller.position,
+        followAlignment: _lastParams.followAlignment,
+      );
+      _scrollController = ScrollController(initialScrollOffset: initialOffset);
+    }
+  }
+
+  void _onDebugTunerChanged() {
+    if (!mounted) return;
+    final next = _params;
+    final preview = _previewTimestamps;
+    if (next == _lastParams && preview == _lastPreviewTimestamps) {
+      return;
+    }
+    final layoutChanged =
+        next.followAlignment != _lastParams.followAlignment ||
+        next.activeFontSize != _lastParams.activeFontSize ||
+        next.inactiveFontSize != _lastParams.inactiveFontSize ||
+        next.lineHeight != _lastParams.lineHeight ||
+        next.cueVerticalPadding != _lastParams.cueVerticalPadding ||
+        next.listTopPadding != _lastParams.listTopPadding ||
+        next.useClauseWrapping != _lastParams.useClauseWrapping;
+    _lastParams = next;
+    _lastPreviewTimestamps = preview;
+    if (layoutChanged && _following && _currentIndex >= 0) {
+      _lastFollowIndex = -2;
+      _pendingFollowIndex = -1;
+    }
+    setState(() {});
+  }
+
+  double _initialScrollOffsetFor(
     SubtitleDocument? lyric,
-    Duration position,
-  ) {
+    Duration position, {
+    required double followAlignment,
+  }) {
     if (lyric == null || !lyric.isSynced || lyric.cues.isEmpty) return 0.0;
     final index = lyric.indexAt(position);
     if (index <= 0) return 0.0;
     final memo = _scrollMemos[lyric];
-    if (memo != null) {
+    if (memo != null &&
+        (memo.followAlignment - followAlignment).abs() <= 0.01) {
       if (memo.cueIndex == index) {
         return math.max(0.0, memo.pixels);
       }
@@ -97,7 +178,11 @@ class _FullLyricsViewState extends State<FullLyricsView> {
         memo.pixels + (index - memo.cueIndex) * memo.avgCueHeight,
       );
     }
-    return math.max(0.0, index * _defaultCueHeight - _defaultInitialLead);
+    final leadScale = (followAlignment / 0.44).clamp(0.4, 1.5);
+    return math.max(
+      0.0,
+      index * _defaultCueHeight - _defaultInitialLead * leadScale,
+    );
   }
 
   void _saveScrollMemo(SubtitleDocument lyric, int cueIndex) {
@@ -106,17 +191,17 @@ class _FullLyricsViewState extends State<FullLyricsView> {
     }
     final pos = _scrollController.position;
     if (!pos.hasContentDimensions || !pos.hasViewportDimension) return;
+    final followAlignment = _params.followAlignment;
     final prevAvg = _scrollMemos[lyric]?.avgCueHeight ?? _defaultCueHeight;
     final avgHeight = cueIndex > 0 && pos.pixels > 0
-        ? ((pos.pixels + pos.viewportDimension * 0.45) / cueIndex).clamp(
-            32.0,
-            140.0,
-          )
+        ? ((pos.pixels + pos.viewportDimension * followAlignment) / cueIndex)
+              .clamp(32.0, 140.0)
         : prevAvg;
     _scrollMemos[lyric] = _LyricScrollMemo(
       cueIndex: cueIndex,
       pixels: pos.pixels,
       avgCueHeight: avgHeight,
+      followAlignment: followAlignment,
     );
   }
 
@@ -129,12 +214,19 @@ class _FullLyricsViewState extends State<FullLyricsView> {
       );
       widget.controller.positionListenable.addListener(_onPositionChanged);
     }
+    if (oldWidget.isLandscape != widget.isLandscape) {
+      _hasInitialPositioned = false;
+      _lastFollowIndex = -2;
+      _pendingFollowIndex = -1;
+      _lastParams = _params;
+    }
   }
 
   @override
   void dispose() {
     final lyric = _lastLyric;
-    if (lyric != null &&
+    if (_scrollInitialized &&
+        lyric != null &&
         _following &&
         _hasInitialPositioned &&
         _lastFollowIndex >= 0 &&
@@ -142,10 +234,14 @@ class _FullLyricsViewState extends State<FullLyricsView> {
         !_scrollController.position.isScrollingNotifier.value) {
       _saveScrollMemo(lyric, _lastFollowIndex);
     }
+    _settings?.removeListener(_onDebugTunerChanged);
+    LyricDebugTuner.instance.removeListener(_onDebugTunerChanged);
     widget.controller.positionListenable.removeListener(_onPositionChanged);
     _followResumeTimer?.cancel();
     _followResumeTimer = null;
-    _scrollController.dispose();
+    if (_scrollInitialized) {
+      _scrollController.dispose();
+    }
     super.dispose();
   }
 
@@ -221,8 +317,8 @@ class _FullLyricsViewState extends State<FullLyricsView> {
   }
 
   void _performFollow(int index) {
-    if (!mounted || !_following) {
-      _pendingFollowIndex = -1;
+    if (!mounted || !_following || index != _currentIndex) {
+      if (_pendingFollowIndex == index) _pendingFollowIndex = -1;
       return;
     }
     final lyric = widget.controller.lyric;
@@ -239,24 +335,13 @@ class _FullLyricsViewState extends State<FullLyricsView> {
       if (!animate) {
         Scrollable.ensureVisible(
           itemContext,
-          alignment: 0.45,
+          alignment: _params.followAlignment,
           duration: Duration.zero,
         );
         _saveScrollMemo(lyric, index);
         return;
       }
-      unawaited(
-        Scrollable.ensureVisible(
-          itemContext,
-          alignment: 0.45,
-          duration: const Duration(milliseconds: 320),
-          curve: Curves.easeOutCubic,
-        ).whenComplete(() {
-          if (mounted && _following && identical(_lastLyric, lyric)) {
-            _saveScrollMemo(lyric, index);
-          }
-        }),
-      );
+      unawaited(_animateEnsureVisible(itemContext, lyric, index, _params));
       return;
     }
     if (!_scrollController.hasClients || _followRetries >= 24) {
@@ -289,12 +374,60 @@ class _FullLyricsViewState extends State<FullLyricsView> {
             curve: Curves.easeOutCubic,
           )
           .whenComplete(() {
-            if (!mounted) return;
+            if (!mounted || !_following || index != _currentIndex) return;
             WidgetsBinding.instance.addPostFrameCallback(
               (_) => _performFollow(index),
             );
           }),
     );
+  }
+
+  /// 对齐当前句到垂直锚点；若动画期间因行高/列表估算微调产生残余偏差，平滑二次收敛。
+  Future<void> _animateEnsureVisible(
+    BuildContext itemContext,
+    SubtitleDocument lyric,
+    int index,
+    LyricStyleParams params,
+  ) async {
+    await Scrollable.ensureVisible(
+      itemContext,
+      alignment: params.followAlignment,
+      duration: Duration(milliseconds: params.followScrollDurationMs),
+      curve: Curves.easeOutCubic,
+    );
+    if (!mounted ||
+        !_following ||
+        !identical(_lastLyric, lyric) ||
+        index != _currentIndex ||
+        !_scrollController.hasClients) {
+      return;
+    }
+    final currentContext = _itemKeys[index]?.currentContext;
+    final renderObject = currentContext?.findRenderObject();
+    if (currentContext != null &&
+        currentContext.mounted &&
+        renderObject != null &&
+        renderObject.attached) {
+      final viewport = RenderAbstractViewport.maybeOf(renderObject);
+      if (viewport != null) {
+        final pos = _scrollController.position;
+        final desired = viewport
+            .getOffsetToReveal(renderObject, params.followAlignment)
+            .offset
+            .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+        if ((desired - pos.pixels).abs() > 1.5) {
+          await Scrollable.ensureVisible(
+            currentContext,
+            alignment: params.followAlignment,
+            duration: const Duration(milliseconds: 120),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      }
+    }
+    if (mounted && _following && identical(_lastLyric, lyric)) {
+      _saveScrollMemo(lyric, index);
+    }
   }
 
   void _enableFollow() {
@@ -419,8 +552,13 @@ class _FullLyricsViewState extends State<FullLyricsView> {
       },
       child: ListView.builder(
         controller: _scrollController,
-        // 左内边距清零，确保歌词文本左缘与标题行严格对齐。
-        padding: const EdgeInsets.only(left: 0, right: 0, top: 8, bottom: 24),
+        // 默认左内边距清零，确保歌词文本左缘与标题行严格对齐。
+        padding: EdgeInsets.only(
+          left: _params.horizontalInset,
+          right: _params.horizontalInset,
+          top: _params.listTopPadding,
+          bottom: _params.listBottomPadding,
+        ),
         itemCount: lyric.cues.length,
         itemBuilder: (context, index) => KeyedSubtree(
           key: _keyFor(index),
@@ -447,39 +585,91 @@ class _FullLyricsViewState extends State<FullLyricsView> {
   }) {
     final theme = Theme.of(context);
     final colors = PlayerColors.of(context);
+    final params = _params;
     final cue = lyric.cues[index];
     final active = index == currentIndex;
     final nextStart = index + 1 < lyric.cues.length
         ? lyric.cues[index + 1].start
         : null;
-    final showProgress = active && nextStart != null && nextStart > cue.start;
+    final showProgress =
+        params.showCueProgress &&
+        active &&
+        nextStart != null &&
+        nextStart > cue.start;
     final baseStyle = theme.textTheme.bodyLarge ?? const TextStyle();
-    // 最大字体样式（激活态）：用于预先计算稳定的标点小句换行位置，
-    // 切换激活/未激活时绝不改变换行位置。
-    final maxTextStyle = baseStyle.copyWith(
-      color: colors.foreground,
-      fontSize: 19,
-      height: 1.4,
-      fontWeight: FontWeight.w700,
+    final visualFollowing = _following && !_previewTimestamps;
+    final activeColor = params.activeOpacity >= 0.999
+        ? colors.foreground
+        : colors.foreground.withValues(
+            alpha: colors.foreground.a * params.activeOpacity,
+          );
+    final inactiveAlpha = params.resolvedInactiveOpacity(
+      following: visualFollowing,
+      isDark: colors.isDark,
+    );
+    final inactiveColor =
+        params.inactiveOpacityFollowing ==
+                _styleDefaults.inactiveOpacityFollowing &&
+            params.inactiveOpacityScrollingOverride == null
+        ? colors.lyricFullInactive(visualFollowing)
+        : colors.foreground.withValues(
+            alpha: colors.foreground.a * inactiveAlpha,
+          );
+    final activeTextStyle = baseStyle.copyWith(
+      color: activeColor,
+      fontSize: params.activeFontSize,
+      height: params.lineHeight,
+      fontWeight: params.activeFontWeight,
+      letterSpacing: params.effectiveLetterSpacing,
       shadows: null,
     );
     final textStyle = active
-        ? maxTextStyle
+        ? activeTextStyle
         : baseStyle.copyWith(
-            color: colors.lyricFullInactive(_following),
-            fontSize: 17.5,
-            height: 1.4,
-            fontWeight: FontWeight.w600,
+            color: inactiveColor,
+            fontSize: params.inactiveFontSize,
+            height: params.lineHeight,
+            fontWeight: params.inactiveFontWeight,
+            letterSpacing: params.effectiveLetterSpacing,
             shadows: null,
           );
 
+    // 最大字体样式（取激活/非激活较大者）：用于预先计算稳定的标点小句换行位置，
+    // 切换激活/未激活时绝不改变换行位置。
+    final wrapMaxStyle = baseStyle.copyWith(
+      color: activeColor,
+      fontSize: math.max(params.activeFontSize, params.inactiveFontSize),
+      height: params.lineHeight,
+      fontWeight: params.activeFontWeightValue >= params.inactiveFontWeightValue
+          ? params.activeFontWeight
+          : params.inactiveFontWeight,
+      letterSpacing: params.effectiveLetterSpacing,
+      shadows: null,
+    );
+    final availableWidth = math.max(1.0, maxWidth - params.horizontalInset * 2);
     final wrappedLines = _wrapCache.wrap(
       cue.text,
-      maxStyle: maxTextStyle,
-      maxWidth: maxWidth,
+      maxStyle: wrapMaxStyle,
+      maxWidth: availableWidth,
       textScaler: MediaQuery.textScalerOf(context),
       textDirection: Directionality.of(context),
+      clauseWrap: params.useClauseWrapping,
     );
+
+    final cueTimeColor = params.cueTimeOpacityOverride == null
+        ? colors.lyricCueTime
+        : colors.foreground.withValues(
+            alpha:
+                colors.foreground.a *
+                params.resolvedCueTimeOpacity(isDark: colors.isDark),
+          );
+    final progressBgColor =
+        params.progressBgOpacity == _styleDefaults.progressBgOpacity
+        ? colors.lyricProgressBg
+        : colors.foreground.withValues(
+            alpha: colors.foreground.a * params.progressBgOpacity,
+          );
+    final collapseDuration = Duration(milliseconds: params.collapseDurationMs);
 
     return Semantics(
       label: cue.text,
@@ -489,77 +679,120 @@ class _FullLyricsViewState extends State<FullLyricsView> {
         behavior: HitTestBehavior.opaque,
         onTap: () => unawaited(controller.seek(cue.start)),
         child: Padding(
-          padding: const EdgeInsets.only(left: 0, right: 0, top: 9, bottom: 9),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 自由滑动时将对应时间显示在该行歌词上方，通过平滑高度/透明度过渡避免文字突变跳动。
-              _SmoothCollapse(
-                visible: !_following,
-                child: LyricEdgeLine(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      FormatUtils.duration(cue.start),
-                      key: ValueKey<String>('lyrics-cue-time-$index'),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colors.lyricCueTime,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOutCubic,
-                style: textStyle,
-                textAlign: TextAlign.left,
-                child: Column(
+          padding: EdgeInsets.only(
+            left: 0,
+            right: 0,
+            top: params.cueVerticalPadding,
+            bottom: params.cueVerticalPadding,
+          ),
+          // 以整句为单位执行上下边界缩小与淡化，避免单句折行后多行过渡不一致。
+          child: LyricEdgeLine(
+            key: ValueKey<String>('lyrics-cue-edge-$index'),
+            edgeZoneRatio: params.edgeZoneRatio,
+            edgeZoneMaxHeight: params.edgeZoneMaxHeight,
+            edgeMinScale: params.edgeMinScale,
+            edgeMinOpacity: params.edgeMinOpacity,
+            tolerant: widget.isLandscape,
+            minEdgeFactor: (active && visualFollowing && widget.isLandscape)
+                ? 0.85
+                : 0.0,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (var row = 0; row < wrappedLines.length; row++)
-                      LyricEdgeLine(
-                        key: ValueKey<String>('lyrics-line-$index-row-$row'),
-                        child: AnimatedScale(
-                          scale: active ? 1.0 : 0.965,
-                          alignment: Alignment.centerLeft,
-                          duration: const Duration(milliseconds: 260),
-                          curve: Curves.easeOutCubic,
-                          child: Text(
-                            wrappedLines[row],
-                            textAlign: TextAlign.left,
-                            softWrap: true,
+                    AnimatedDefaultTextStyle(
+                      duration: Duration(
+                        milliseconds: params.switchStyleDurationMs,
+                      ),
+                      curve: Curves.easeOutCubic,
+                      style: textStyle,
+                      textAlign: TextAlign.left,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var row = 0; row < wrappedLines.length; row++)
+                            KeyedSubtree(
+                              key: ValueKey<String>(
+                                'lyrics-line-$index-row-$row',
+                              ),
+                              child: AnimatedScale(
+                                scale: active ? 1.0 : params.inactiveScale,
+                                alignment: Alignment.centerLeft,
+                                duration: Duration(
+                                  milliseconds: params.switchScaleDurationMs,
+                                ),
+                                curve: Curves.easeOutCubic,
+                                child: Text(
+                                  wrappedLines[row],
+                                  textAlign: TextAlign.left,
+                                  softWrap: true,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    _SmoothCollapse(
+                      visible: showProgress,
+                      duration: collapseDuration,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: params.progressTopGap),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: SizedBox(
+                            width: params.progressWidth,
+                            child: _SmoothLineProgress(
+                              controller: controller,
+                              cue: cue,
+                              nextStart: nextStart,
+                              color: theme.colorScheme.primary,
+                              backgroundColor: progressBgColor,
+                              minHeight: params.progressHeight,
+                            ),
                           ),
                         ),
                       ),
+                    ),
                   ],
                 ),
-              ),
-              _SmoothCollapse(
-                visible: showProgress,
-                child: LyricEdgeLine(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 5),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: SizedBox(
-                        width: 150,
-                        child: _SmoothLineProgress(
-                          controller: controller,
-                          cue: cue,
-                          nextStart: nextStart,
-                          color: theme.colorScheme.primary,
-                          backgroundColor: colors.lyricProgressBg,
+                // 时间戳零占位浮放在句文本上方留白中，不参与行间距与滚动高度计算，
+                // 避免起滑/恢复跟随时词条高度变化导致手指下歌词相对位移。
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: FractionalTranslation(
+                    translation: const Offset(0, -1),
+                    child: _SmoothCollapse(
+                      visible: !visualFollowing,
+                      duration: collapseDuration,
+                      collapseHeight: false,
+                      child: IgnorePointer(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            bottom: params.cueTimeBottomGap,
+                          ),
+                          child: Text(
+                            FormatUtils.duration(cue.start),
+                            key: ValueKey<String>('lyrics-cue-time-$index'),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: cueTimeColor,
+                              fontSize: params.cueTimeFontSizeOverride,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -574,27 +807,46 @@ class _FullLyricsViewState extends State<FullLyricsView> {
   }) {
     final theme = Theme.of(context);
     final colors = PlayerColors.of(context);
+    final params = _params;
+    final plainColor = params.plainOpacityOverride == null
+        ? colors.lyricPlain
+        : colors.foreground.withValues(
+            alpha:
+                colors.foreground.a *
+                params.resolvedPlainOpacity(isDark: colors.isDark),
+          );
     final plainStyle = (theme.textTheme.bodyLarge ?? const TextStyle())
         .copyWith(
-          color: colors.lyricPlain,
-          fontSize: 17.5,
-          height: 1.4,
-          fontWeight: FontWeight.w600,
+          color: plainColor,
+          fontSize: params.inactiveFontSize,
+          height: params.lineHeight,
+          fontWeight: params.inactiveFontWeight,
+          letterSpacing: params.effectiveLetterSpacing,
           shadows: null,
         );
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
+    final availableWidth = math.max(1.0, maxWidth - params.horizontalInset * 2);
+    final topPadding = params.listTopPadding == _styleDefaults.listTopPadding
+        ? (widget.isLandscape ? params.listTopPadding : 10.0)
+        : params.listTopPadding;
     return ListView.builder(
-      padding: const EdgeInsets.only(left: 0, right: 0, top: 10, bottom: 24),
+      padding: EdgeInsets.only(
+        left: params.horizontalInset,
+        right: params.horizontalInset,
+        top: topPadding,
+        bottom: params.listBottomPadding,
+      ),
       itemCount: lyric.cues.length,
       itemBuilder: (context, index) {
         final cue = lyric.cues[index];
         final wrappedLines = _wrapCache.wrap(
           cue.text,
           maxStyle: plainStyle,
-          maxWidth: maxWidth,
+          maxWidth: availableWidth,
           textScaler: textScaler,
           textDirection: textDirection,
+          clauseWrap: params.useClauseWrapping,
         );
         return Semantics(
           label: cue.text,
@@ -604,22 +856,32 @@ class _FullLyricsViewState extends State<FullLyricsView> {
             behavior: HitTestBehavior.opaque,
             onTap: () => unawaited(controller.seek(cue.start)),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 9),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var row = 0; row < wrappedLines.length; row++)
-                    LyricEdgeLine(
-                      key: ValueKey<String>('lyrics-line-$index-row-$row'),
-                      child: Text(
-                        wrappedLines[row],
-                        textAlign: TextAlign.left,
-                        softWrap: true,
-                        style: plainStyle,
+              padding: EdgeInsets.symmetric(
+                vertical: params.cueVerticalPadding,
+              ),
+              child: LyricEdgeLine(
+                key: ValueKey<String>('lyrics-cue-edge-$index'),
+                edgeZoneRatio: params.edgeZoneRatio,
+                edgeZoneMaxHeight: params.edgeZoneMaxHeight,
+                edgeMinScale: params.edgeMinScale,
+                edgeMinOpacity: params.edgeMinOpacity,
+                tolerant: widget.isLandscape,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var row = 0; row < wrappedLines.length; row++)
+                      KeyedSubtree(
+                        key: ValueKey<String>('lyrics-line-$index-row-$row'),
+                        child: Text(
+                          wrappedLines[row],
+                          textAlign: TextAlign.left,
+                          softWrap: true,
+                          style: plainStyle,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -642,17 +904,43 @@ class _FullLyricsViewState extends State<FullLyricsView> {
   }
 }
 
-/// 单行歌词上下边界过渡包装器：以单个视觉行为单位，在靠近歌词视口上下边界时
-/// 对该行整体做左锚定缩小与淡化（不再用 ShaderMask 像素渐变截断文字）。
+/// 单句歌词上下边界过渡包装器：以整句（单句）为单位，在靠近歌词视口上下边界时
+/// 对该句整体做左锚定缩小与淡化（不再按单行拆分过渡，也不用 ShaderMask 截断文字）。
 class LyricEdgeLine extends StatelessWidget {
-  const LyricEdgeLine({super.key, required this.child});
+  const LyricEdgeLine({
+    super.key,
+    required this.child,
+    this.edgeZoneRatio = 0.18,
+    this.edgeZoneMaxHeight = 76.0,
+    this.edgeMinScale = 0.92,
+    this.edgeMinOpacity = 0.0,
+    this.tolerant = false,
+    this.minEdgeFactor = 0.0,
+  });
 
   final Widget child;
+  final double edgeZoneRatio;
+  final double edgeZoneMaxHeight;
+  final double edgeMinScale;
+  final double edgeMinOpacity;
+
+  /// 是否启用窄垂直视口（如横屏模式）的宽容边界判定：限制上下过渡区最大占比，
+  /// 并以接近句中线的位置判定边界距离，防止窄屏下非边缘/多行歌词过早淡出。
+  final bool tolerant;
+
+  /// 当 `tolerant` 或横屏场景需要保底当前句可读性时的最小过渡因子下限（0..1）。
+  final double minEdgeFactor;
 
   @override
   Widget build(BuildContext context) {
     return _LyricEdgeLineRenderWidget(
       scrollPosition: Scrollable.maybeOf(context)?.position,
+      edgeZoneRatio: edgeZoneRatio,
+      edgeZoneMaxHeight: edgeZoneMaxHeight,
+      edgeMinScale: edgeMinScale,
+      edgeMinOpacity: edgeMinOpacity,
+      tolerant: tolerant,
+      minEdgeFactor: minEdgeFactor,
       child: child,
     );
   }
@@ -661,32 +949,78 @@ class LyricEdgeLine extends StatelessWidget {
 class _LyricEdgeLineRenderWidget extends SingleChildRenderObjectWidget {
   const _LyricEdgeLineRenderWidget({
     required this.scrollPosition,
+    required this.edgeZoneRatio,
+    required this.edgeZoneMaxHeight,
+    required this.edgeMinScale,
+    required this.edgeMinOpacity,
+    required this.tolerant,
+    required this.minEdgeFactor,
     required super.child,
   });
 
   final ScrollPosition? scrollPosition;
+  final double edgeZoneRatio;
+  final double edgeZoneMaxHeight;
+  final double edgeMinScale;
+  final double edgeMinOpacity;
+  final bool tolerant;
+  final double minEdgeFactor;
 
   @override
   RenderLyricEdgeLine createRenderObject(BuildContext context) =>
-      RenderLyricEdgeLine(scrollPosition: scrollPosition);
+      RenderLyricEdgeLine(
+        scrollPosition: scrollPosition,
+        edgeZoneRatio: edgeZoneRatio,
+        edgeZoneMaxHeight: edgeZoneMaxHeight,
+        edgeMinScale: edgeMinScale,
+        edgeMinOpacity: edgeMinOpacity,
+        tolerant: tolerant,
+        minEdgeFactor: minEdgeFactor,
+      );
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderLyricEdgeLine renderObject,
   ) {
-    renderObject.scrollPosition = scrollPosition;
+    renderObject
+      ..scrollPosition = scrollPosition
+      ..edgeZoneRatio = edgeZoneRatio
+      ..edgeZoneMaxHeight = edgeZoneMaxHeight
+      ..edgeMinScale = edgeMinScale
+      ..edgeMinOpacity = edgeMinOpacity
+      ..tolerant = tolerant
+      ..minEdgeFactor = minEdgeFactor;
   }
 }
 
-/// 按行距视口上下边界的位置实时计算缩小与淡化的 [RenderProxyBox]。
+/// 按单句距视口上下边界的位置实时计算缩小与淡化的 [RenderProxyBox]。
 ///
 /// 仅在滚动监听中触发 `markNeedsPaint`，不触发整树 `setState` 与重新布局。
 class RenderLyricEdgeLine extends RenderProxyBox {
-  RenderLyricEdgeLine({ScrollPosition? scrollPosition})
-    : _scrollPosition = scrollPosition;
+  RenderLyricEdgeLine({
+    ScrollPosition? scrollPosition,
+    double edgeZoneRatio = 0.18,
+    double edgeZoneMaxHeight = 76.0,
+    double edgeMinScale = 0.92,
+    double edgeMinOpacity = 0.0,
+    bool tolerant = false,
+    double minEdgeFactor = 0.0,
+  }) : _scrollPosition = scrollPosition,
+       _edgeZoneRatio = edgeZoneRatio,
+       _edgeZoneMaxHeight = edgeZoneMaxHeight,
+       _edgeMinScale = edgeMinScale,
+       _edgeMinOpacity = edgeMinOpacity,
+       _tolerant = tolerant,
+       _minEdgeFactor = minEdgeFactor;
 
   ScrollPosition? _scrollPosition;
+  double _edgeZoneRatio;
+  double _edgeZoneMaxHeight;
+  double _edgeMinScale;
+  double _edgeMinOpacity;
+  bool _tolerant;
+  double _minEdgeFactor;
   final LayerHandle<TransformLayer> _transformLayer =
       LayerHandle<TransformLayer>();
   final LayerHandle<OpacityLayer> _opacityLayer = LayerHandle<OpacityLayer>();
@@ -719,6 +1053,43 @@ class RenderLyricEdgeLine extends RenderProxyBox {
       _scrollPosition?.addListener(_handleScroll);
       markNeedsPaint();
     }
+  }
+
+  set edgeZoneRatio(double value) {
+    if (_edgeZoneRatio == value) return;
+    _edgeZoneRatio = value;
+    markNeedsPaint();
+  }
+
+  set edgeZoneMaxHeight(double value) {
+    if (_edgeZoneMaxHeight == value) return;
+    _edgeZoneMaxHeight = value;
+    markNeedsPaint();
+  }
+
+  set edgeMinScale(double value) {
+    if (_edgeMinScale == value) return;
+    _edgeMinScale = value;
+    markNeedsPaint();
+  }
+
+  set edgeMinOpacity(double value) {
+    if (_edgeMinOpacity == value) return;
+    _edgeMinOpacity = value;
+    markNeedsPaint();
+  }
+
+  set tolerant(bool value) {
+    if (_tolerant == value) return;
+    _tolerant = value;
+    markNeedsPaint();
+  }
+
+  set minEdgeFactor(double value) {
+    final clamped = value.clamp(0.0, 1.0);
+    if (_minEdgeFactor == clamped) return;
+    _minEdgeFactor = clamped;
+    markNeedsPaint();
   }
 
   void _handleScroll() {
@@ -761,26 +1132,44 @@ class RenderLyricEdgeLine extends RenderProxyBox {
         viewport.hasSize &&
         hasSize) {
       final viewportHeight = viewport.size.height;
-      if (viewportHeight > 0) {
-        final edgeZone = (viewportHeight * 0.18).clamp(28.0, 76.0);
+      if (viewportHeight > 0 && _edgeZoneRatio > 0 && _edgeZoneMaxHeight > 0) {
+        final effectiveMaxHeight = _tolerant
+            ? math.min(_edgeZoneMaxHeight, viewportHeight * 0.20)
+            : _edgeZoneMaxHeight;
+        final edgeMinHeight = _tolerant
+            ? math.min(10.0, effectiveMaxHeight)
+            : math.min(28.0, effectiveMaxHeight);
+        final edgeZone = (viewportHeight * _edgeZoneRatio).clamp(
+          edgeMinHeight,
+          math.max(edgeMinHeight, effectiveMaxHeight),
+        );
         final lineTop = localToGlobal(Offset.zero, ancestor: viewport).dy;
         final lineBottom = lineTop + size.height;
+        final midY = (lineTop + lineBottom) * 0.5;
+        final judgeTop = _tolerant
+            ? ui.lerpDouble(lineTop, midY, 0.40)!
+            : lineTop;
+        final judgeBottom = _tolerant
+            ? ui.lerpDouble(lineBottom, midY, 0.40)!
+            : lineBottom;
 
         // 顶部边界：列表位于最顶（pixels == 0）时首行不淡化，向下滚动后渐进启用顶部过渡。
         final topScrollFactor = (pos.pixels / edgeZone).clamp(0.0, 1.0);
-        final rawTop = (lineTop / edgeZone).clamp(0.0, 1.0);
+        final rawTop = (judgeTop / edgeZone).clamp(0.0, 1.0);
         final topFactor = 1.0 - (1.0 - rawTop) * topScrollFactor;
 
         // 底部边界：已滚动到底或全篇可一屏展示时不淡化尾行，下方仍有内容时启用底部过渡。
         final remaining = math.max(0.0, pos.maxScrollExtent - pos.pixels);
         final bottomScrollFactor = (remaining / edgeZone).clamp(0.0, 1.0);
-        final rawBottom = ((viewportHeight - lineBottom) / edgeZone).clamp(
+        final rawBottom = ((viewportHeight - judgeBottom) / edgeZone).clamp(
           0.0,
           1.0,
         );
         final bottomFactor = 1.0 - (1.0 - rawBottom) * bottomScrollFactor;
 
-        edgeFactor = math.min(topFactor, bottomFactor).clamp(0.0, 1.0);
+        edgeFactor = math
+            .max(_minEdgeFactor, math.min(topFactor, bottomFactor))
+            .clamp(0.0, 1.0);
       }
     }
 
@@ -794,10 +1183,12 @@ class RenderLyricEdgeLine extends RenderProxyBox {
       return;
     }
 
-    // smoothstep 曲线：进入边缘区平缓起始，触及视口边前平滑缩小并完全淡出。
+    // smoothstep 曲线：进入边缘区平缓起始，触及视口边前平滑缩小并淡出。
     final curved = edgeFactor * edgeFactor * (3.0 - 2.0 * edgeFactor);
-    final scale = ui.lerpDouble(0.80, 1.0, curved)!;
-    final opacity = curved.clamp(0.0, 1.0);
+    final scale = ui.lerpDouble(_edgeMinScale, 1.0, curved)!;
+    final opacity = ui
+        .lerpDouble(_edgeMinOpacity, 1.0, curved)!
+        .clamp(0.0, 1.0);
     _lastScale = scale;
     _lastOpacity = opacity;
 
@@ -832,13 +1223,19 @@ class RenderLyricEdgeLine extends RenderProxyBox {
   }
 }
 
-/// 垂直展开/收起平滑过渡容器：用于时间戳行与当前句进度条的出现/隐藏，
-/// 确保歌词文字在上下位置变化时平滑滑动而不瞬间跳变；完全收起后移除子节点。
+/// 显隐平滑过渡容器：支持当前句进度条的垂直展开/收起，以及浮放时间戳的无高度淡入淡出。
 class _SmoothCollapse extends StatefulWidget {
-  const _SmoothCollapse({required this.visible, required this.child});
+  const _SmoothCollapse({
+    required this.visible,
+    required this.child,
+    this.duration = const Duration(milliseconds: 220),
+    this.collapseHeight = true,
+  });
 
   final bool visible;
   final Widget child;
+  final Duration duration;
+  final bool collapseHeight;
 
   @override
   State<_SmoothCollapse> createState() => _SmoothCollapseState();
@@ -848,7 +1245,7 @@ class _SmoothCollapseState extends State<_SmoothCollapse>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 220),
+    duration: widget.duration,
     value: widget.visible ? 1.0 : 0.0,
   );
   Widget? _cachedChild;
@@ -865,6 +1262,9 @@ class _SmoothCollapseState extends State<_SmoothCollapse>
   @override
   void didUpdateWidget(covariant _SmoothCollapse oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.duration != oldWidget.duration) {
+      _controller.duration = widget.duration;
+    }
     if (widget.visible) {
       _cachedChild = widget.child;
     }
@@ -908,6 +1308,12 @@ class _SmoothCollapseState extends State<_SmoothCollapse>
         final t = Curves.easeOutCubic.transform(
           _controller.value.clamp(0.0, 1.0),
         );
+        if (!widget.collapseHeight) {
+          return Transform.translate(
+            offset: Offset(0, -3.0 * (1.0 - t)),
+            child: Opacity(opacity: t, child: builtChild),
+          );
+        }
         return ClipRect(
           child: Align(
             alignment: Alignment.topLeft,
@@ -928,6 +1334,7 @@ class _SmoothLineProgress extends StatefulWidget {
     required this.nextStart,
     required this.color,
     required this.backgroundColor,
+    this.minHeight = 2.0,
   });
 
   final PlaybackController controller;
@@ -935,6 +1342,7 @@ class _SmoothLineProgress extends StatefulWidget {
   final Duration? nextStart;
   final Color color;
   final Color backgroundColor;
+  final double minHeight;
 
   @override
   State<_SmoothLineProgress> createState() => _SmoothLineProgressState();
@@ -1077,7 +1485,7 @@ class _SmoothLineProgressState extends State<_SmoothLineProgress>
     return RepaintBoundary(
       child: LinearProgressIndicator(
         value: _progress(),
-        minHeight: 2,
+        minHeight: widget.minHeight,
         backgroundColor: widget.backgroundColor,
         color: widget.color,
       ),

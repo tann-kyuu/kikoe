@@ -17,10 +17,10 @@
 | 主要平台 | Android；Windows / Linux 桌面可运行预览（无音频输出） |
 | 技术栈 | Flutter 3.50.1 / Dart 3.14.0 / Material 3 / Provider / SQLite |
 | 默认服务器 | `https://api.asmr.one`（可自建 Kikoeru） |
-| 质量门禁 | `dart format --output=none --set-exit-if-changed lib test` 0 issue（239 文件）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **910 / 910 通过**（66 个测试文件；默认使用 `flutter_test` 内置字体，与 CI 环境一致，无需双跑）；`compileDebugKotlin` 编译通过 |
-| 最近验证版本 | `dist/kikoe-0.1.0-alpha.12+12.apk`（本地，gitignored；未包含 2026-12-01..05 播放页下滑修复、UI/布局性能优化、合并声道、设置登录页迁移、播放页横屏适配/浅色模式/横屏沉浸式系统栏改造以及竖屏三页无缝滑动/歌词排版重构，待下一版重新打包验证） |
+| 质量门禁 | `dart format --output=none --set-exit-if-changed lib test` 0 issue（241 文件）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **915 / 915 通过**（66 个测试文件；默认使用 `flutter_test` 内置字体，与 CI 环境一致，无需双跑）；Kotlin 源码未改动 |
+| 最近验证版本 | `dist/kikoe-0.1.0-alpha.12+12.apk`（本地，gitignored；未包含 2026-12-01..06 播放页下滑修复、UI/布局性能优化、合并声道、设置登录页迁移、播放页横屏适配/浅色模式/横屏沉浸式系统栏改造、竖屏三页无缝滑动/歌词排版重构以及歌词设置清理/四作用域播放调参浮窗改造，待下一版重新打包验证） |
 | APK 校验 | 69,211,954 bytes · SHA256 `7D5F4FFCAA9C7954C64029CDC06AC1738FA4C90FB7DD0C5912533E030E51F395`（alpha.12 旧包） |
-| 文档更新时间 | 2026-12-05（播放页竖屏三页横向视差交叉滑动、封面单句居中大号左对齐歌词与可开关切句动画、歌词页左对齐/标点小句最大字号稳定换行/按行上下边界缩小淡化/自由滑动时间置顶/平滑纵移/切回零抽动定位及控制按钮去涟漪，`flutter test` 910 / 910 通过） |
+| 文档更新时间 | 2026-12-06（应用新默认歌词参数、修复自由滚动/锚点/边界单位四项歌词问题，并将调参浮窗开放至设置开关控制的竖屏歌词 / 封面页 / 横屏布局 / 横屏独立歌词四作用域工作台，`flutter test` **915 / 915** 通过） |
 
 ### 0.1 文档更新契约（强制）
 
@@ -182,7 +182,7 @@ main()
 
 ### 4.4 播放
 - audio_service + just_audio；通知栏/锁屏控制、通知栏歌词。
-- 全屏播放页：跟随应用明暗模式（`PlayerColors` 自适应深/浅背景磨砂渐变、前景、控件与菜单配色）；竖屏以**播放列表页（左）｜封面页（中）｜歌词页（右）**横向无缝衔接滑动，沿用「封面 ±24dp 视差淡化 + 目标页跟手滑入淡入」过渡动画，底部固定主控/进度栏单实例不动且底部播放列表键随滑动进度平滑变色；封面页标题与单句歌词均左对齐，有歌词且纵向空间充裕时保持封面与标题紧密相邻并将多余留白主要分配给封面顶距（「封面 + 标题」整体适当下移、单句歌词区域保持紧凑不空旷），封面页歌词仅显示当前一句、在歌词区内上下居中、采用与歌词页当前行一致的大号加粗样式（`19sp / w700`）并支持可开关切句过渡动画（「设置 → 歌词 → 封面歌词切换动画」，`AppSettings.coverLyricTransition`，向上淡出附带 3D 向上仰翻透视，在允许毛玻璃效果时同步缓入式逐渐高斯模糊）；所有播放器控制按钮（含迷你播放器）统一使用 `PlayerNoRippleButton` 禁用 Material 涟漪动画。横屏（`width > height && width >= 480`）面向手机全屏沉浸设计，无左上角返回键、安全边距避开摄像头挖孔与四角 R 角死区，左栏展示封面与底部进度条/主播放控制区，右栏主区域顶部左对齐各级标题（与歌词文本左缘对齐）下方为全屏滚动歌词（无歌词留白），最右侧一列顶部为三点「更多」、底部为竖排次级功能按钮（睡眠模式、A-B、收藏、合并声道、选择字幕、作品详情），队列模式保持左栏封面/控制区、右顶标题与右列三点/竖排功能按钮不变、仅将右栏歌词区替换为紧凑头栏 + `PlayerQueueList`；三点菜单新增「横屏模式 / 竖屏模式」开关（离开播放页自动恢复系统方向）。
+- 全屏播放页：跟随应用明暗模式（`PlayerColors` 自适应深/浅背景磨砂渐变、前景、控件与菜单配色）；竖屏以**播放列表页（左）｜封面页（中）｜歌词页（右）**横向无缝衔接滑动，沿用「封面 ±24dp 视差淡化 + 目标页跟手滑入淡入」过渡动画，底部固定主控/进度栏单实例不动且底部播放列表键随滑动进度平滑变色；封面页标题与单句歌词均左对齐，有歌词且纵向空间充裕时保持封面与标题紧密相邻并将多余留白主要分配给封面顶距（「封面 + 标题」整体适当下移、单句歌词区域保持紧凑不空旷），封面页歌词仅显示当前一句、在歌词区内上下居中、默认 `19sp / w700`（并可在「设置 → 歌词 → 封面歌词切换动画」开关向上淡出 3D 上仰翻及毛玻璃缓入渐模糊过渡）；所有播放器控制按钮（含迷你播放器）统一使用 `PlayerNoRippleButton` 禁用 Material 涟漪动画。横屏（`width > height && width >= 480`）面向手机全屏沉浸设计，无左上角返回键、安全边距避开摄像头挖孔与四角 R 角死区，左栏展示封面与底部进度条/主播放控制区（极窄左栏下自动等比 `scaleDown` 防溢出），右栏主区域顶部左对齐各级标题（与歌词文本左缘对齐）下方为独立配参的全屏滚动歌词（无歌词留白），最右侧一列顶部为三点「更多」（在开启调参入口时附带调参键）、底部为竖排次级功能按钮，队列模式保持左栏封面/控制区、右顶标题与右列三点/竖排功能按钮不变、仅将右栏歌词区替换为紧凑头栏 + `PlayerQueueList`；三点菜单新增「横屏模式 / 竖屏模式」开关（离开播放页自动恢复系统方向）。
 - **横屏沉浸式系统栏**：仅在播放页处于横屏模式时隐藏状态栏与系统导航栏（边缘滑动可临时呼出），转回竖屏或退出播放页立即恢复；Android 侧由 `PlayerSystemUi` 经 `kikoe/system_ui` 通道在 `MainActivity` 中调用 `WindowInsetsControllerCompat`（兼容 targetSdk 36 edge-to-edge 与挖孔屏 `SHORT_EDGES`），其它页面保留状态栏。
 - **合并声道（单声道）**：播放页右上角三点菜单提供「合并声道 / 关闭合并声道」选项，仅在开启时于次级控件行显示关闭按钮（无文字徽标、无底部 SnackBar 提示）；Android 侧通过本地覆写 `packages/just_audio` 中的 `MonoDownmixAudioProcessor` 在 ExoPlayer `AudioSink` 中实时对立体声做 `(L+R)/2` 等权平均，经 `kikoe/audio_channel` 通道即时切换；开关状态由 `AudioChannelStore` 按文件（`workId/trackKey`）持久化到 `audio_channel_preferences`，切歌/恢复队列时自动同步。
 - **返回键**：播放页压在根 Navigator 上，系统返回只作用于播放页（竖屏先收起队列 → 歌词内部视图，横屏收起队列后直接退出播放页），绝不会把下面的 AppShell 页面弹出；竖屏顶栏返回 / 歌词页关闭按钮始终直接退出播放页。
@@ -190,7 +190,7 @@ main()
 - 队列：长按拖动排序、更多菜单、左滑删除；无清空按钮；同作品不重复作品名。
 - 标记：A-B 单击三态；长按保存或打开玻璃标记列表弹层（随深/浅模式）；进度条标记吸附。
 - 睡眠模式：玻璃底部弹层（随深/浅模式），分钟数框 + 左右双箭头粗调（20 分钟）+ 加减号微调（5 分钟）/ 播完当前 / 关闭 / 淡出。
-- 歌词：内嵌 VTT/LRC/SRT；ASR 歌词/译文切换；歌词页文本左缘与标题行严格对齐，当前句 `19sp / w700`、非当前句 `17.5sp / w600`；由 `LyricLineWrapper` 按标点小句作为整体自动换行（单小句超宽时回退常规换行），并按最大激活字体（`19sp / w700`）预计算断点防止切换激活态时换行位置跳变；上下边界取消 `ShaderMask` 裁切，改为 `LyricEdgeLine` / `RenderLyricEdgeLine` 以单个视觉行为单位做左锚定缩小与淡化过渡；自由滑动时对应起始时间平滑展开在每句歌词上方，4 秒无操作自动恢复跟随并平滑收起；时间戳、进度条与标题区高度变化均带平滑上下位置过渡。
+- 歌词与参数调参工作台：内嵌 VTT/LRC/SRT；ASR 歌词/译文切换；歌词页文本左缘与标题行严格对齐，默认当前句 `24.0sp / w600`、非当前句 `19.0sp / w500`、行高 `1.25`、句间垂直边距 `11.0dp`、自动跟随锚点 `0.44`、边界最小缩放 `0.92`；由 `LyricLineWrapper` 按标点小句作为整体自动换行（单小句超宽时回退常规换行），并按最大激活字体预计算断点；上下边界由 `LyricEdgeLine` / `RenderLyricEdgeLine` **以整句（单句）为单位**做左锚定缩小与淡化过渡；自由滑动时间戳采用零布局高度 `Positioned + FractionalTranslation` 浮放在句间上留白，**不参与行间距与滚动高度计算**，切回自动跟随时带过期保护与残余偏移二次收敛；**竖屏与横屏歌词持有各自独立的 `LyricStyleParams` 与滚动记忆 `Expando`**，横屏窄垂直视口采用更宽容默认边界参数（`edgeZoneRatio 0.10 / edgeZoneMaxHeight 36dp / edgeMinScale 0.95 / edgeMinOpacity 0.25`）及居中偏置判定（`edgeZone` 封顶 20% 视口高度、接近句中线度量且当前句保底 `minEdgeFactor 0.85`）。开启「设置 → 歌词 → 封面与歌词参数入口」（`AppSettings.lyricTunerEnabled`，默认关）后，竖屏封面/歌词顶栏与横屏右侧栏开放 `LyricDebugTunerOverlay`（独立置于页面下滑退出手势容器外防手势冲突），支持按**竖屏歌词 / 封面页 / 横屏布局 / 横屏歌词**四作用域实时调整全部布局与渲染参数，修改结果通过差分 JSON 持久保存至 `AppSettings.lyricRenderParams`（关闭入口后仍生效）。
 
 ### 4.5 ASR 歌词
 - 双提供方：DashScope 非实时文件转写（默认）/ OpenAI 兼容。
@@ -216,7 +216,7 @@ main()
 ### 4.8 档案 / 设置 / 欢迎引导
 - **欢迎引导（`WelcomePage`）**：全新安装（本地设置为空、安全存储无账号/服务器、SQLite 与本地 store 无历史数据）冷启动直接进入 5 步引导（`1 / 5 · 登录` → `2 / 5 · 外观与隐私` → `3 / 5 · 播放与下载` → `4 / 5 · AI 翻译` → `5 / 5 · ASR 歌词`）；升级老用户自动跳过。首屏以登录框为主体、不堆砌“免登录”小字说明、服务器选择置于登录框下方；支持账号登录或 ASMR One 游客登录（自动推进）及直接点「下一步」或「跳过」继续；四个设置分类各自独立成页，配顶部说明卡片与逐项功能介绍（所有 API Key 均为普通单行文本框）；底栏置于 `Scaffold.bottomNavigationBar`；支持从「设置 → 关于 → 欢迎引导」随时重开。
 - 档案：紧凑账号卡（用户名 + **服务器 Endpoint** + 登录/退出）、四项统计、我的内容、数据、详细设置、版本页脚。
-- 设置单页分组：账号与服务器 / 外观 / 播放 / 歌词 / 翻译 / 下载 / ASR / 存储 / 关于（含「欢迎引导」重开入口）；卡片 + 图标标题 + 细分割线；无大面积灰字。
+- 设置单页分组：账号与服务器 / 外观 / 播放 / 歌词 / 翻译 / 下载 / ASR / 存储 / 关于（含「欢迎引导」重开入口）；卡片 + 图标标题 + 细分割线；无大面积灰字。「歌词」分组已移除无效的「歌词字号」滑块与预览框，保留「歌词居中」、「封面歌词切换动画」与「封面与歌词参数入口」。
 - 外观：主题模式 / 主题色采用**标题一行、选项下一行**；主题模式 ChoiceChip 可换行，主题色 Wrap 色点；支持「毛玻璃效果」开关（同步 `AppEffects.glassEnabledNotifier`）。
 - API Key 输入：普通单行文本（可粘贴），不得用密码框；登录密码仍密码框。
 - 版本：档案页脚 `v<version>`；关于页版本行 `v<version>`；APK 命名 `kikoe-<version>+<build>.apk`。
@@ -615,6 +615,17 @@ main()
 - **歌词页左对齐、非当前句字重增强、标点小句最大字号稳定换行、按行边界过渡、平滑纵移与切回零抽动定位**：新增 `lib/ui/player/lyric_line_wrapper.dart`（`LyricLineWrapper` + `LyricWrapCache`），按中/日/英标点分小句作为整体自动换行（单句超宽回退常规换行），统一按最大激活字号/字重预计算折行，消除播放态切换时的文本重排；`FullLyricsView` 清零左侧额外内边距（横屏同步移除 `10dp` 补偿），与标题行左缘齐平，并将非当前歌词与纯文本歌词字重由 `w500` 提升至 `w600`；通过 `Expando` 记忆每份歌词的已对齐滚动偏移与实测行高，配合首次进入/切词瞬时零动画落位（`Duration.zero` / `jumpTo`）与双向懒加载扫描，修复从封面页切回歌词页时歌词从顶部抽动滚回当前行的问题；移除 `ShaderMask`，新增 `LyricEdgeLine` / `RenderLyricEdgeLine` 以单个视觉行为单位在视口上下边界做左锚定缩小与淡化（smoothstep，滚动仅局部 `markNeedsPaint`）；自由滑动时将对应起始时间放在每句歌词上方，时间戳行、当前句进度条（`_SmoothCollapse`）与标题区（`AnimatedSize`）均带平滑上下位置过渡。
 - **播放器控制按钮禁用 Material 涟漪**：新增 `PlayerNoRippleButton`（轻微缩放 + 透明度按压反馈），全面替换播放页顶栏、次级动作行、主控行、播放/暂停、队列操作与 `MiniPlayer` 按钮，播放页深/浅主题同步配置 `NoSplash.splashFactory`，歌词点击跳转改用无涟漪 `GestureDetector`。
 - **质量**：新增 `test/lyric_line_wrapper_test.dart`（8 用例），扩充 `player_page_test.dart`（62 → **68**）、`settings_page_test.dart`（5 → **6**）与 `mini_player_test.dart`；`dart format --output=none --set-exit-if-changed lib test` 0 变更（239 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **910 / 910 全绿**（66 文件）。
+
+### 2026-12-06 · 删除设置页无效「歌词字号」残留项并新增歌词页调试调参小窗口
+- **清理设置页无效「歌词字号」残留**：移除 `AppSettings.lyricFontSize` 读写属性与「设置 → 歌词」卡片中已失效的「歌词字号」滑块及示例歌词预览框，旧本地 JSON 中残留键无害忽略。
+- **歌词页调试模式临时可拖动调参小窗口**：新增 `lib/ui/player/lyric_debug_tuner.dart`（`LyricRenderParams`、`LyricDebugTuner` 与 `LyricDebugTunerOverlay`），严格限定仅 `kDebugMode` 生效（发布模式零渲染、零监听器）；在竖屏歌词页顶栏与横屏右侧工具栏增加调参入口（`Key('lyrics-debug-tune-toggle')`），打开可拖动、可折叠/半透明查看底层歌词的分标签浮动小窗口（排版 / 间距边界 / 透明时间 / 动画进度），覆盖当前/非当前句字号与字重/缩放比、行高、字间距、标点小句换行开关（`LyricLineWrapper`/`LyricWrapCache` 新增 `clauseWrap` 参数）、句间边距、标题下间距、列表留白与锚点、边缘缩放/淡化区参数、锁定预览滚动时间戳、透明度与进度条/动画时长等全部歌词渲染参数，支持一键复制格式化参数摘要与一键重置/单项复位。
+- **质量**：更新 `state_test.dart` 与 `settings_page_test.dart` 守卫无效设置项已删除，`lyric_line_wrapper_test.dart` 补充 `clauseWrap: false` 断言，`player_page_test.dart` 新增全链路调试调参小窗口用例（68 → **69**）；`dart format --output=none --set-exit-if-changed lib test` 0 变更（240 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **911 / 911 全绿**（66 文件）。
+
+### 2026-12-06 · 歌词新默认值、四项滚动与边界修复、开放设置控制的全播放页调参浮窗
+- **参数模型重构与新默认值**：将 `LyricStyleParams` / `LyricRenderParams` 抽离至 `lib/state/lyric_render_params.dart`，应用新竖屏歌词默认值（`activeFontSize 24.0 / inactiveFontSize 19.0 / inactiveScale 1.000 / activeFontWeight w600 / inactiveFontWeight w500 / lineHeight 1.25 / cueVerticalPadding 11.0 / followAlignment 0.44 / edgeMinScale 0.92`），新增 `LyricStyleParams.landscapeDefaults`（`edgeZoneRatio 0.10 / edgeZoneMaxHeight 36.0 / edgeMinScale 0.95 / edgeMinOpacity 0.25`），并通过 `AppSettings.lyricTunerEnabled` + `AppSettings.lyricRenderParams` 差分 JSON 持久化支持在非调试构建中使用并在关闭入口后持久保留设置。
+- **修复四项歌词渲染/动画问题**：自由滑动时间戳改为 `Positioned + FractionalTranslation` 零布局高度悬浮叠层（`collapseHeight: false`），不参与行间距与滚动高度计算且起滑手指相对位置不漂移；`LyricEdgeLine` 上收包裹整句歌词而非逐行包裹；`_performFollow` 与 `_animateEnsureVisible` 增加索引过期守卫及残余偏移二次平滑收敛，修复自由滚动 4 秒自动恢复未遵守 `followAlignment` 锚点的问题。
+- **开放封面页与横屏模式参数调参 + 横屏宽容边界判定**：`LyricDebugTunerOverlay` 置于页面下滑退出手势容器外防冲突，支持**竖屏歌词 / 封面页 / 横屏布局 / 横屏歌词**四作用域实时调参（含「封面与歌词参数入口」设置开关、`PlayerCoverArea` / `_TrackHeading` / `PlayerLyricsPreview` 联动、`landscapeLyrics` 一键复制竖屏歌词参数、`edgeZoneMaxHeight` 下限放宽至 `8dp`、`edgeMinOpacity` 上限放宽至 `1.00`，以及极窄横屏左栏 `_MainControlsRow` 的 `FittedBox(scaleDown)` 防溢出）。`RenderLyricEdgeLine` 对横屏开启 `tolerant` 模式：限制上下过渡区最大占视口 `20%`、以 40% 趋近句中线度量边界距离，并为横屏跟随时当前句提供 `minEdgeFactor = 0.85` 清晰度保底。
+- **质量**：扩充 `state_test.dart`（新增 `LyricStyleParams.landscapeDefaults`、独立 `landscapeLyrics` 与 `landscapeLayout` 持久化/统计/报告断言）与 `player_page_test.dart`（69 → **73** 用例，覆盖自由滚动锚点恢复、封面页全参数调参、横屏独立布局与歌词调参、`480×320` 全作用域无溢出与宽容边界过渡）；`dart format --output=none --set-exit-if-changed lib test` 0 变更（241 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **915 / 915 全绿**（66 文件）。
 
 ---
 

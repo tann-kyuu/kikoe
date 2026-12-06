@@ -181,6 +181,9 @@ void main() {
     );
     await pumpFrames(tester, count: 4);
 
+    expect(find.text('歌词'), findsOneWidget);
+    expect(find.text('歌词字号'), findsNothing);
+    expect(find.text('示例歌词：声音就在耳边'), findsNothing);
     expect(find.text('封面歌词切换动画'), findsOneWidget);
     expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
     expect(harness.settings.coverLyricTransition, isTrue);
@@ -190,6 +193,17 @@ void main() {
 
     expect(harness.settings.coverLyricTransition, isFalse);
     expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+
+    final tunerEntryFinder = find.byKey(
+      const ValueKey<String>('settings-lyric-tuner-entry'),
+    );
+    expect(tunerEntryFinder, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(tunerEntryFinder).value, isFalse);
+    expect(harness.settings.lyricTunerEnabled, isFalse);
+    await tester.tap(tunerEntryFinder);
+    await pumpFrames(tester, count: 4);
+    expect(harness.settings.lyricTunerEnabled, isTrue);
+    expect(tester.widget<SwitchListTile>(tunerEntryFinder).value, isTrue);
     await flushTimers(tester);
   });
 }

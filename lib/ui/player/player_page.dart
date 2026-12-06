@@ -23,6 +23,7 @@ import '../../state/playback_source_state.dart';
 import '../../state/user_reviews_state.dart';
 import '../common/states.dart';
 import '../navigation/app_routes.dart';
+import 'lyric_debug_tuner.dart';
 import 'lyric_source_sheet.dart';
 import 'lyrics_fullscreen.dart';
 import 'marker_menu.dart';
@@ -128,6 +129,7 @@ class _PlayerPageState extends State<PlayerPage>
   bool _scheduledImmersiveSync = false;
   bool _hasOrientationOverride = false;
   bool _exiting = false;
+  bool _debugTunerOpen = false;
 
   /// 竖屏三页横向无缝切换进度：0=播放列表页，1=封面页，2=歌词页。
   /// 背景与底部主控栏固定不动，页间采用「封面微幅视差淡化 + 目标页跟手滑入淡入」过渡。
@@ -214,6 +216,7 @@ class _PlayerPageState extends State<PlayerPage>
   void dispose() {
     _exiting = true;
     _restoreImmersiveIfNeeded();
+    LyricDebugTuner.instance.setPreviewTimestamps(false);
     _controller?.removeListener(_handleControllerEvent);
     _portraitPager.dispose();
     _pageDrag.dispose();
@@ -317,6 +320,22 @@ class _PlayerPageState extends State<PlayerPage>
     _animatePortraitTo(_kPageLyrics);
   }
 
+  void _toggleDebugTuner() {
+    setState(() {
+      _debugTunerOpen = !_debugTunerOpen;
+      if (!_debugTunerOpen) {
+        LyricDebugTuner.instance.setPreviewTimestamps(false);
+      }
+    });
+  }
+
+  void _closeDebugTuner() {
+    if (_debugTunerOpen) {
+      setState(() => _debugTunerOpen = false);
+    }
+    LyricDebugTuner.instance.setPreviewTimestamps(false);
+  }
+
   void _toggleQueueMode() {
     final media = MediaQuery.of(context);
     final isLandscape = _isLandscapeSize(media.size.width, media.size.height);
@@ -392,15 +411,18 @@ class _PlayerPageState extends State<PlayerPage>
   /// 计算横屏下避开摄像头挖孔与全面屏四角 R 角死区的安全内边距。
   ///
   /// 横屏沉浸式下系统状态栏与导航栏已隐藏，`media.padding` 仅保留物理挖孔安全区；
-  /// 在此基础上按横向充裕/纵向紧凑的原则设置最小安全边距（左右 28dp / 紧宽 20dp，
-  /// 上下 8~14dp），避免四角按钮贴近曲面/R 角，同时尽量把纵向高度留给歌词与封面。
+  /// 默认按横向充裕/纵向紧凑设置最小安全边距，并支持通过参数小窗独立覆盖。
   static EdgeInsets _landscapeSafeInsets(
     MediaQueryData media, {
     required bool tight,
+    double? horizontalMarginOverride,
+    double? topMarginOverride,
+    double? bottomMarginOverride,
   }) {
-    final minHoriz = media.size.width >= 600 ? 28.0 : 20.0;
-    final minTop = tight ? 8.0 : 12.0;
-    final minBottom = tight ? 10.0 : 14.0;
+    final defaultHoriz = media.size.width >= 600 ? 28.0 : 20.0;
+    final minHoriz = horizontalMarginOverride ?? defaultHoriz;
+    final minTop = topMarginOverride ?? (tight ? 8.0 : 12.0);
+    final minBottom = bottomMarginOverride ?? (tight ? 10.0 : 14.0);
     return EdgeInsets.fromLTRB(
       math.max(media.padding.left, minHoriz),
       math.max(media.padding.top, minTop),
@@ -441,6 +463,9 @@ class _PlayerPageState extends State<PlayerPage>
       );
     }
 
+    final tunerEnabled = context.select<AppSettings, bool>(
+      (s) => s.lyricTunerEnabled,
+    );
     final playerTheme = _playerTheme(context);
     final colors = PlayerColors(
       isDark: playerTheme.brightness == Brightness.dark,
@@ -474,6 +499,20 @@ class _PlayerPageState extends State<PlayerPage>
       );
     }
 
+    final showDebugTunerOverlay =
+        tunerEnabled &&
+        _debugTunerOpen &&
+        track != null &&
+        (isLandscape
+            ? !_queueMode
+            : (_portraitPage == _kPageCover || _portraitPage == _kPageLyrics));
+    final activeTunerScope = isLandscape
+        ? (controller.hasLyric
+              ? PlayerTunerScope.landscapeLyrics
+              : PlayerTunerScope.landscapeLayout)
+        : (_portraitPage == _kPageCover
+              ? PlayerTunerScope.cover
+              : PlayerTunerScope.lyrics);
     final content = Scaffold(
       backgroundColor: colors.scaffoldBackground,
       body: Stack(
@@ -486,13 +525,6 @@ class _PlayerPageState extends State<PlayerPage>
           body,
         ],
       ),
-    );
-    // 播放页跟随应用明暗模式：暗色使用沉浸式暗色主题，浅色保留浅色主题与磨砂底色。
-    final themed = AnnotatedRegion<SystemUiOverlayStyle>(
-      value: colors.isDark
-          ? SystemUiOverlayStyle.light
-          : SystemUiOverlayStyle.dark,
-      child: Theme(data: playerTheme, child: content),
     );
 
     final hasInnerLayer = isLandscape
@@ -527,7 +559,7 @@ class _PlayerPageState extends State<PlayerPage>
       onVerticalDragEnd: hasInnerLayer
           ? null
           : (details) => _endPageDrag(context, details.primaryVelocity ?? 0),
-      child: themed,
+      child: content,
     );
     final page = ValueListenableBuilder<({double offset, bool dragging})>(
       valueListenable: _pageDrag,
@@ -544,6 +576,26 @@ class _PlayerPageState extends State<PlayerPage>
         );
       },
     );
+    // 调参浮窗放在 page 下滑手势容器之外，避免在封面页拖动浮窗时被外层下拉退出手势抢占。
+    final overlayHost = Stack(
+      fit: StackFit.expand,
+      children: [
+        page,
+        if (showDebugTunerOverlay)
+          LyricDebugTunerOverlay(
+            isLandscape: isLandscape,
+            activeScope: activeTunerScope,
+            onClose: _closeDebugTuner,
+          ),
+      ],
+    );
+    // 播放页跟随应用明暗模式：暗色使用沉浸式暗色主题，浅色保留浅色主题与磨砂底色。
+    final themed = AnnotatedRegion<SystemUiOverlayStyle>(
+      value: colors.isDark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: Theme(data: playerTheme, child: overlayHost),
+    );
 
     // 系统返回键：先收起播放页内部视图（队列 → 竖屏歌词），再退出播放页。
     // 播放页压在根 Navigator 上，返回事件不可能作用到下面的 AppShell 页面。
@@ -557,7 +609,7 @@ class _PlayerPageState extends State<PlayerPage>
         }
         _handleSystemBack();
       },
-      child: page,
+      child: themed,
     );
   }
 
@@ -613,11 +665,14 @@ class _PlayerPageState extends State<PlayerPage>
   // 顶栏
   // ---------------------------------------------------------------------------
 
-  /// 封面模式顶栏：仅保留操作按钮（返回 / 更多），不再显示标题。
+  /// 封面模式顶栏：仅保留操作按钮（返回 / 可选调参入口 / 更多），不再显示标题。
   ///
   /// 标题信息由封面区下方的标题行与歌词页顶部的两行标题承担。
   Widget _buildTopBar(BuildContext context, PlaybackController controller) {
     final colors = PlayerColors.of(context);
+    final tunerEnabled = context.select<AppSettings, bool>(
+      (s) => s.lyricTunerEnabled,
+    );
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 46),
       child: Row(
@@ -636,6 +691,21 @@ class _PlayerPageState extends State<PlayerPage>
             ),
           ),
           const Spacer(),
+          if (tunerEnabled && controller.current != null)
+            PlayerNoRippleButton(
+              key: const Key('lyrics-debug-tune-toggle'),
+              tooltip: '调整封面与歌词参数',
+              width: 44,
+              height: 46,
+              onTap: _toggleDebugTuner,
+              child: Icon(
+                Icons.tune_rounded,
+                size: 20,
+                color: _debugTunerOpen
+                    ? Theme.of(context).colorScheme.primary
+                    : colors.foregroundSecondary,
+              ),
+            ),
           PlayerNoRippleButton(
             key: const Key('player-more'),
             tooltip: '更多',
@@ -652,7 +722,7 @@ class _PlayerPageState extends State<PlayerPage>
     );
   }
 
-  /// 歌词模式顶栏：仅保留操作按钮（退出播放页 / 更多）。
+  /// 歌词模式顶栏：仅保留操作按钮（退出播放页 / 可选调参入口 / 更多）。
   ///
   /// 歌词页顶部的两行标题位于歌词内容层，随歌词页一起参与左右平移滑动。
   Widget _buildLyricsTopBar(
@@ -660,6 +730,9 @@ class _PlayerPageState extends State<PlayerPage>
     PlaybackController controller,
   ) {
     final colors = PlayerColors.of(context);
+    final tunerEnabled = context.select<AppSettings, bool>(
+      (s) => s.lyricTunerEnabled,
+    );
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 46),
       child: Row(
@@ -679,6 +752,21 @@ class _PlayerPageState extends State<PlayerPage>
             ),
           ),
           const Spacer(),
+          if (tunerEnabled && controller.current != null)
+            PlayerNoRippleButton(
+              key: const Key('lyrics-debug-tune-toggle'),
+              tooltip: '调整歌词与封面参数',
+              width: 44,
+              height: 46,
+              onTap: _toggleDebugTuner,
+              child: Icon(
+                Icons.tune_rounded,
+                size: 20,
+                color: _debugTunerOpen
+                    ? Theme.of(context).colorScheme.primary
+                    : colors.foregroundSecondary,
+              ),
+            ),
           PlayerNoRippleButton(
             key: const Key('player-more'),
             tooltip: '更多',
@@ -760,8 +848,16 @@ class _PlayerPageState extends State<PlayerPage>
     final media = MediaQuery.of(context);
     final isLandscape = _isLandscapeSize(media.size.width, media.size.height);
     final tight = isLandscape && media.size.height < 460;
+    final renderParams = context.read<AppSettings>().lyricRenderParams;
     final safeInsets = isLandscape
-        ? _landscapeSafeInsets(media, tight: tight)
+        ? _landscapeSafeInsets(
+            media,
+            tight: tight,
+            horizontalMarginOverride:
+                renderParams.landscapeHorizontalMarginOverride,
+            topMarginOverride: renderParams.landscapeTopMarginOverride,
+            bottomMarginOverride: renderParams.landscapeBottomMarginOverride,
+          )
         : EdgeInsets.zero;
     final action = await showGeneralDialog<_MoreAction>(
       context: context,
@@ -924,6 +1020,7 @@ class _PlayerPageState extends State<PlayerPage>
     PlaybackController controller, {
     required bool compact,
     bool tight = false,
+    bool isLandscape = false,
     TextAlign textAlign = TextAlign.center,
   }) {
     return AnimatedSwitcher(
@@ -951,6 +1048,7 @@ class _PlayerPageState extends State<PlayerPage>
           controller: controller,
           compact: compact,
           tight: tight,
+          isLandscape: isLandscape,
           textAlign: textAlign,
         ),
       ),
@@ -1185,11 +1283,55 @@ class _PlayerPageState extends State<PlayerPage>
     required MediaQueryData media,
     required PlayerColors colors,
   }) {
+    final layoutParams = context
+        .select<
+          AppSettings,
+          ({
+            double leftRatio,
+            double? columnGapOverride,
+            double rightMaxWidth,
+            double? horizontalMarginOverride,
+            double? topMarginOverride,
+            double? bottomMarginOverride,
+            double coverPadding,
+            double? coverControlsGapOverride,
+            double? headingMaxHeightOverride,
+            double rightToolGap,
+            double toolRailWidth,
+          })
+        >(
+          (s) => (
+            leftRatio: s.lyricRenderParams.landscapeLeftRatio,
+            columnGapOverride: s.lyricRenderParams.landscapeColumnGapOverride,
+            rightMaxWidth: s.lyricRenderParams.landscapeRightMaxWidth,
+            horizontalMarginOverride:
+                s.lyricRenderParams.landscapeHorizontalMarginOverride,
+            topMarginOverride: s.lyricRenderParams.landscapeTopMarginOverride,
+            bottomMarginOverride:
+                s.lyricRenderParams.landscapeBottomMarginOverride,
+            coverPadding: s.lyricRenderParams.landscapeCoverPadding,
+            coverControlsGapOverride:
+                s.lyricRenderParams.landscapeCoverControlsGapOverride,
+            headingMaxHeightOverride:
+                s.lyricRenderParams.landscapeHeadingMaxHeightOverride,
+            rightToolGap: s.lyricRenderParams.landscapeRightToolGap,
+            toolRailWidth: s.lyricRenderParams.landscapeToolRailWidth,
+          ),
+        );
     final provisionalTight = media.size.height < 460;
-    final safeInsets = _landscapeSafeInsets(media, tight: provisionalTight);
+    final safeInsets = _landscapeSafeInsets(
+      media,
+      tight: provisionalTight,
+      horizontalMarginOverride: layoutParams.horizontalMarginOverride,
+      topMarginOverride: layoutParams.topMarginOverride,
+      bottomMarginOverride: layoutParams.bottomMarginOverride,
+    );
     final innerHeight = media.size.height - safeInsets.top - safeInsets.bottom;
     final compact = innerHeight < 650;
     final tight = innerHeight < 460;
+    final tunerEnabled = context.select<AppSettings, bool>(
+      (s) => s.lyricTunerEnabled,
+    );
     final track = controller.current;
     final lyric = controller.lyric;
     final hasLyric = lyric != null && lyric.cues.isNotEmpty;
@@ -1198,6 +1340,7 @@ class _PlayerPageState extends State<PlayerPage>
       controller,
       compact: compact || tight,
       tight: tight,
+      isLandscape: true,
       textAlign: TextAlign.left,
     );
     final controls = TweenAnimationBuilder<double>(
@@ -1214,6 +1357,8 @@ class _PlayerPageState extends State<PlayerPage>
         queueActiveProgress: queueProgress,
       ),
     );
+    final leftFlex = (layoutParams.leftRatio * 100).round().clamp(28, 62);
+    final rightFlex = 100 - leftFlex;
 
     return Padding(
       padding: safeInsets,
@@ -1221,7 +1366,7 @@ class _PlayerPageState extends State<PlayerPage>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            flex: 9,
+            flex: leftFlex,
             child: Column(
               children: [
                 Expanded(
@@ -1234,24 +1379,33 @@ class _PlayerPageState extends State<PlayerPage>
                           ),
                         )
                       : Center(
-                          child: RepaintBoundary(
-                            child: _buildCoverWindow(context, controller),
+                          child: Padding(
+                            padding: EdgeInsets.all(layoutParams.coverPadding),
+                            child: RepaintBoundary(
+                              child: _buildCoverWindow(context, controller),
+                            ),
                           ),
                         ),
                 ),
                 if (track != null) ...[
-                  SizedBox(height: tight ? 6 : 12),
+                  SizedBox(
+                    height:
+                        layoutParams.coverControlsGapOverride ??
+                        (tight ? 6 : 12),
+                  ),
                   controls,
                 ],
               ],
             ),
           ),
-          SizedBox(width: tight ? 18 : 28),
+          SizedBox(width: layoutParams.columnGapOverride ?? (tight ? 18 : 28)),
           Expanded(
-            flex: 11,
+            flex: rightFlex,
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
+                constraints: BoxConstraints(
+                  maxWidth: layoutParams.rightMaxWidth,
+                ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1261,11 +1415,16 @@ class _PlayerPageState extends State<PlayerPage>
                         children: [
                           ConstrainedBox(
                             constraints: BoxConstraints(
-                              maxHeight: tight ? 96 : 144,
+                              maxHeight:
+                                  layoutParams.headingMaxHeightOverride ??
+                                  (tight ? 96 : 144),
                             ),
                             child: SingleChildScrollView(child: heading),
                           ),
-                          SizedBox(height: tight ? 4 : 8),
+                          _LyricsHeadingGap(
+                            defaultHeight: tight ? 4 : 8,
+                            isLandscape: true,
+                          ),
                           Expanded(
                             child: AnimatedSwitcher(
                               duration: const Duration(milliseconds: 240),
@@ -1305,6 +1464,7 @@ class _PlayerPageState extends State<PlayerPage>
                                       child: RepaintBoundary(
                                         child: FullLyricsView(
                                           controller: controller,
+                                          isLandscape: true,
                                         ),
                                       ),
                                     )
@@ -1318,9 +1478,9 @@ class _PlayerPageState extends State<PlayerPage>
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: layoutParams.rightToolGap),
                     SizedBox(
-                      width: 40,
+                      width: layoutParams.toolRailWidth,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
@@ -1329,6 +1489,23 @@ class _PlayerPageState extends State<PlayerPage>
                             controller,
                             colors: colors,
                           ),
+                          if (tunerEnabled && track != null && !_queueMode) ...[
+                            const SizedBox(height: 2),
+                            PlayerNoRippleButton(
+                              key: const Key('lyrics-debug-tune-toggle'),
+                              tooltip: '调整封面与歌词参数',
+                              width: 34,
+                              height: 34,
+                              onTap: _toggleDebugTuner,
+                              child: Icon(
+                                Icons.tune_rounded,
+                                size: 18,
+                                color: _debugTunerOpen
+                                    ? Theme.of(context).colorScheme.primary
+                                    : colors.foregroundSecondary,
+                              ),
+                            ),
+                          ],
                           if (track != null) ...[
                             const SizedBox(height: 8),
                             Expanded(
@@ -1470,9 +1647,35 @@ class _PlayerPageState extends State<PlayerPage>
     final lyric = controller.lyric;
     final hasLyric = lyric != null && lyric.cues.isNotEmpty;
     final track = controller.current;
+    final coverParams = context
+        .select<
+          AppSettings,
+          ({
+            double horizontalPadding,
+            double? headingGapOverride,
+            double? previewGapOverride,
+            double? targetPreviewHeightOverride,
+            double topShiftRatio,
+            bool previewCenter,
+          })
+        >(
+          (s) => (
+            horizontalPadding: s.lyricRenderParams.coverHorizontalPadding,
+            headingGapOverride: s.lyricRenderParams.coverHeadingGapOverride,
+            previewGapOverride: s.lyricRenderParams.coverPreviewGapOverride,
+            targetPreviewHeightOverride:
+                s.lyricRenderParams.coverTargetPreviewHeightOverride,
+            topShiftRatio: s.lyricRenderParams.coverTopShiftRatio,
+            previewCenter: s.lyricRenderParams.coverLyricCenter,
+          ),
+        );
     // 有歌词时：封面与标题行之间 / 标题行与单句歌词区之间的基础间距。
-    final headingTopGap = compact ? 8.0 : 12.0;
-    final headingBottomGap = compact ? 4.0 : 6.0;
+    final headingTopGap =
+        coverParams.headingGapOverride ?? (compact ? 8.0 : 12.0);
+    final headingBottomGap =
+        coverParams.previewGapOverride ?? (compact ? 4.0 : 6.0);
+    final targetPreviewHeight =
+        coverParams.targetPreviewHeightOverride ?? (compact ? 84.0 : 96.0);
     final coverUrl = track == null ? null : trackCoverUrl(context, track);
     final heading = _buildTrackHeadingSwitcher(
       track,
@@ -1484,13 +1687,18 @@ class _PlayerPageState extends State<PlayerPage>
     return PlayerAspectCover(
       url: coverUrl,
       builder: (context, ratio) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
+        padding: EdgeInsets.symmetric(
+          horizontal: coverParams.horizontalPadding,
+        ),
         child: CustomMultiChildLayout(
           delegate: _CoverPageLayout(
             hasLyric: hasLyric,
             compact: compact,
             headingTopGap: headingTopGap,
             headingBottomGap: headingBottomGap,
+            hasHeadingGapOverride: coverParams.headingGapOverride != null,
+            targetPreviewHeight: targetPreviewHeight,
+            topShiftRatio: coverParams.topShiftRatio,
             aspectRatio: ratio,
           ),
           children: [
@@ -1504,7 +1712,9 @@ class _PlayerPageState extends State<PlayerPage>
                 id: _CoverPageLayout.previewId,
                 child: Container(
                   key: const Key('player-lyrics-preview-area'),
-                  alignment: Alignment.centerLeft,
+                  alignment: coverParams.previewCenter
+                      ? Alignment.center
+                      : Alignment.centerLeft,
                   child: PlayerLyricsPreview(
                     controller: controller,
                     onTap: _openLyrics,
@@ -1564,7 +1774,7 @@ class _PlayerPageState extends State<PlayerPage>
             alignment: Alignment.topLeft,
             child: _LyricsHeading(controller: controller, compact: compact),
           ),
-          SizedBox(height: compact ? 4 : 6),
+          _LyricsHeadingGap(defaultHeight: compact ? 4 : 6),
           Expanded(child: FullLyricsView(controller: controller)),
         ],
       ),
@@ -2033,6 +2243,9 @@ class _CoverPageLayout extends MultiChildLayoutDelegate {
     required this.compact,
     required this.headingTopGap,
     required this.headingBottomGap,
+    required this.hasHeadingGapOverride,
+    required this.targetPreviewHeight,
+    required this.topShiftRatio,
     required this.aspectRatio,
   });
 
@@ -2040,6 +2253,9 @@ class _CoverPageLayout extends MultiChildLayoutDelegate {
   final bool compact;
   final double headingTopGap;
   final double headingBottomGap;
+  final bool hasHeadingGapOverride;
+  final double targetPreviewHeight;
+  final double topShiftRatio;
 
   /// 封面真实宽高比（宽 / 高）。
   final double aspectRatio;
@@ -2084,15 +2300,16 @@ class _CoverPageLayout extends MultiChildLayoutDelegate {
             headingSize.height -
             headingBottomGap,
       );
-      // 单句大号歌词（19sp / 1.4，1~3 行加切换位移）所需的舒适基础高度；
-      // 保持封面与标题紧密相连（仅做极小幅呼吸微调），将部分多余纵向空间温和分配给
-      // 封面顶距（不超过无歌词居中单元的 65%），使整体略微下移同时保持偏上舒展姿态。
-      final targetPreview = compact ? 84.0 : 96.0;
-      final surplus = math.max(0.0, rawPreview - targetPreview);
-      final extraHeadingGap = math.min(surplus * 0.06, compact ? 4.0 : 6.0);
+      // 单句大号歌词所需的舒适基础高度；保持封面与标题紧密相连，
+      // 将多余纵向空间按比例分配给封面顶距（可通过调参小窗覆盖）。
+      final surplus = math.max(0.0, rawPreview - targetPreviewHeight);
+      final extraHeadingGap = hasHeadingGapOverride
+          ? 0.0
+          : math.min(surplus * 0.06, compact ? 4.0 : 6.0);
+      final maxCoverTop = noLyricUnit * math.max(0.65, topShiftRatio);
       final coverTop = math.min(
-        (surplus - extraHeadingGap) * 0.45,
-        noLyricUnit * 0.65,
+        (surplus - extraHeadingGap) * topShiftRatio,
+        maxCoverTop,
       );
       positionChild(coverId, Offset(0, coverTop));
       final headingTop =
@@ -2123,6 +2340,9 @@ class _CoverPageLayout extends MultiChildLayoutDelegate {
       oldDelegate.compact != compact ||
       oldDelegate.headingTopGap != headingTopGap ||
       oldDelegate.headingBottomGap != headingBottomGap ||
+      oldDelegate.hasHeadingGapOverride != hasHeadingGapOverride ||
+      oldDelegate.targetPreviewHeight != targetPreviewHeight ||
+      oldDelegate.topShiftRatio != topShiftRatio ||
       oldDelegate.aspectRatio != aspectRatio;
 }
 
@@ -2131,12 +2351,14 @@ class _TrackHeading extends StatelessWidget {
     required this.controller,
     required this.compact,
     this.tight = false,
+    this.isLandscape = false,
     this.textAlign = TextAlign.center,
   });
 
   final PlaybackController controller;
   final bool compact;
   final bool tight;
+  final bool isLandscape;
   final TextAlign textAlign;
 
   @override
@@ -2145,6 +2367,35 @@ class _TrackHeading extends StatelessWidget {
     final colors = PlayerColors.of(context);
     final track = controller.current;
     if (track == null) return const SizedBox.shrink();
+    final headingStyle = context
+        .select<
+          AppSettings,
+          ({
+            double? trackSize,
+            int trackWeight,
+            double? workSize,
+            double innerGap,
+          })
+        >(
+          (s) => isLandscape
+              ? (
+                  trackSize:
+                      s.lyricRenderParams.landscapeTrackTitleFontSizeOverride,
+                  trackWeight:
+                      s.lyricRenderParams.landscapeTrackTitleFontWeightValue,
+                  workSize:
+                      s.lyricRenderParams.landscapeWorkTitleFontSizeOverride,
+                  innerGap: s.lyricRenderParams.landscapeTitleInnerGap,
+                )
+              : (
+                  trackSize:
+                      s.lyricRenderParams.coverTrackTitleFontSizeOverride,
+                  trackWeight:
+                      s.lyricRenderParams.coverTrackTitleFontWeightValue,
+                  workSize: s.lyricRenderParams.coverWorkTitleFontSizeOverride,
+                  innerGap: s.lyricRenderParams.coverTitleInnerGap,
+                ),
+        );
     final workTitle = cleanPlayerWorkTitle(track.workTitle);
     final path = track.groupPath.trim();
     return Column(
@@ -2161,12 +2412,15 @@ class _TrackHeading extends StatelessWidget {
           textAlign: textAlign,
           style: (theme.textTheme.titleLarge ?? const TextStyle()).copyWith(
             color: colors.foreground,
-            fontWeight: FontWeight.w700,
-            fontSize: tight ? 17.5 : (compact ? 19 : 22),
+            fontWeight: LyricRenderParams.weightFromValue(
+              headingStyle.trackWeight,
+            ),
+            fontSize:
+                headingStyle.trackSize ?? (tight ? 17.5 : (compact ? 19 : 22)),
             height: 1.22,
           ),
         ),
-        const SizedBox(height: 2),
+        SizedBox(height: headingStyle.innerGap),
         // 作品标题一行、文件路径另起一行（弱化副文字）。
         PlayerTranslatedText(
           key: const Key('player-work-title'),
@@ -2175,7 +2429,7 @@ class _TrackHeading extends StatelessWidget {
           textAlign: textAlign,
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.foregroundMuted,
-            fontSize: compact ? 11.5 : 12.5,
+            fontSize: headingStyle.workSize ?? (compact ? 11.5 : 12.5),
             height: 1.3,
           ),
         ),
@@ -2891,7 +3145,7 @@ class _MainControlsRow extends StatelessWidget {
             : (ultraNarrow ? 25.0 : (tight ? 28.0 : (compact ? 30.0 : 34.0)));
         final paddingBoost = tinyNarrow ? 10.0 : (ultraNarrow ? 12.0 : 18.0);
         final circleBoost = tight || ultraNarrow ? 8.0 : 10.0;
-        return Row(
+        final row = Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
             _MainIconButton(
@@ -2941,6 +3195,12 @@ class _MainControlsRow extends StatelessWidget {
             ),
           ],
         );
+        if (constraints.maxWidth < 180) {
+          return Center(
+            child: FittedBox(fit: BoxFit.scaleDown, child: row),
+          );
+        }
+        return row;
       },
     );
   }
@@ -3084,5 +3344,26 @@ class _PlayPauseButton extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// 歌词页标题与歌词列表之间的垂直间距：响应设置中竖/横屏各自保存的调参覆盖值。
+class _LyricsHeadingGap extends StatelessWidget {
+  const _LyricsHeadingGap({
+    required this.defaultHeight,
+    this.isLandscape = false,
+  });
+
+  final double defaultHeight;
+  final bool isLandscape;
+
+  @override
+  Widget build(BuildContext context) {
+    final override = context.select<AppSettings, double?>(
+      (s) => s.lyricRenderParams
+          .forLyrics(isLandscape: isLandscape)
+          .headingGapOverride,
+    );
+    return SizedBox(height: override ?? defaultHeight);
   }
 }

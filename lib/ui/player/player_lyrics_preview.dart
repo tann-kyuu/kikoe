@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme/glass.dart';
 import '../../state/app_settings.dart';
+import '../../state/lyric_render_params.dart';
 import '../../state/playback/playback_controller.dart';
 import 'lyric_line_wrapper.dart';
 import 'player_colors.dart';
@@ -44,12 +45,7 @@ class _PlayerLyricsPreviewState extends State<PlayerLyricsPreview>
   String? _previousText;
   int _direction = 1;
 
-  static const double _outgoingTravel = 11;
-  static const double _incomingTravel = 9;
   static const double _outgoingPerspective = 0.0022;
-  static const double _maxOutgoingTiltRad = 0.72;
-  static const double _maxOutgoingScaleDrop = 0.06;
-  static const double _maxOutgoingBlurSigma = 2.8;
 
   @override
   void initState() {
@@ -131,21 +127,38 @@ class _PlayerLyricsPreviewState extends State<PlayerLyricsPreview>
     if (center >= cues.length) center = cues.length - 1;
     final currentText = cues[center].text;
 
-    final settingEnabled =
-        widget.animateTransition ??
-        context.select<AppSettings, bool>((s) => s.coverLyricTransition);
+    final coverPrefs = context
+        .select<AppSettings, ({bool animate, LyricRenderParams params})>(
+          (s) => (animate: s.coverLyricTransition, params: s.lyricRenderParams),
+        );
+    final renderParams = coverPrefs.params;
+    final nextDuration = Duration(
+      milliseconds: renderParams.coverTransitionDurationMs,
+    );
+    if (_transition.duration != nextDuration) {
+      _transition.duration = nextDuration;
+    }
+
+    final settingEnabled = widget.animateTransition ?? coverPrefs.animate;
     final shouldAnimate =
         settingEnabled && !MediaQuery.disableAnimationsOf(context);
     _syncCue(center, currentText, animate: shouldAnimate);
 
     final theme = Theme.of(context);
     final colors = PlayerColors.of(context);
-    // 与歌词页激活态当前行保持一致的大号加粗主前景样式。
+    final alignment = renderParams.coverLyricCenter
+        ? Alignment.center
+        : Alignment.centerLeft;
+    final textAlign = renderParams.coverLyricCenter
+        ? TextAlign.center
+        : TextAlign.left;
+    // 默认与大号加粗主前景一致，支持通过参数小窗实时微调。
     final style = (theme.textTheme.bodyLarge ?? const TextStyle()).copyWith(
       color: colors.foreground,
-      fontSize: 19,
-      height: 1.4,
-      fontWeight: FontWeight.w700,
+      fontSize: renderParams.coverLyricFontSize,
+      height: renderParams.coverLyricLineHeight,
+      fontWeight: renderParams.coverLyricFontWeight,
+      letterSpacing: renderParams.effectiveCoverLyricLetterSpacing,
       shadows: null,
     );
     final textScaler = MediaQuery.textScalerOf(context);
@@ -160,6 +173,7 @@ class _PlayerLyricsPreviewState extends State<PlayerLyricsPreview>
           maxWidth: maxWidth,
           textScaler: textScaler,
           textDirection: textDirection,
+          clauseWrap: renderParams.coverLyricUseClauseWrapping,
         );
         final previous = _previousText;
         final previousWrapped = previous == null
@@ -170,6 +184,7 @@ class _PlayerLyricsPreviewState extends State<PlayerLyricsPreview>
                 maxWidth: maxWidth,
                 textScaler: textScaler,
                 textDirection: textDirection,
+                clauseWrap: renderParams.coverLyricUseClauseWrapping,
               );
 
         return RepaintBoundary(
@@ -182,24 +197,36 @@ class _PlayerLyricsPreviewState extends State<PlayerLyricsPreview>
                 valueListenable: AppEffects.glassEnabledNotifier,
                 builder: (context, _, __) {
                   final glassAvailable = AppEffects.isGlassAvailable(context);
+                  final moveSpan = renderParams.coverOutgoingMoveFraction.clamp(
+                    0.10,
+                    1.0,
+                  );
+                  final fadeSpan = renderParams.coverOutgoingFadeFraction.clamp(
+                    0.10,
+                    1.0,
+                  );
+                  final inDelay = renderParams.coverIncomingDelayFraction.clamp(
+                    0.0,
+                    0.85,
+                  );
+                  final baseOpacity = renderParams.coverLyricOpacity;
                   return AnimatedBuilder(
                     animation: _transition,
                     builder: (context, _) {
                       final raw = _transition.value.clamp(0.0, 1.0);
-                      // 旧歌词在前 68% 内更快淡出，减少与新歌词的重叠拖影；
-                      // 上移与 3D 上仰翻在前 75% 内平滑推进，模糊用缓入曲线温和加深。
-                      final outProgress = (raw / 0.75).clamp(0.0, 1.0);
+                      final outProgress = (raw / moveSpan).clamp(0.0, 1.0);
                       final outMoveT = Curves.easeOutQuad.transform(
                         outProgress,
                       );
                       final fadeOutT = Curves.easeOutQuad.transform(
-                        (raw / 0.68).clamp(0.0, 1.0),
+                        (raw / fadeSpan).clamp(0.0, 1.0),
                       );
                       final blurT = Curves.easeInQuad.transform(outProgress);
-                      final inProgress = ((raw - 0.10) / 0.90).clamp(0.0, 1.0);
+                      final inProgress = ((raw - inDelay) / (1.0 - inDelay))
+                          .clamp(0.0, 1.0);
                       final inMoveT = Curves.easeOutCubic.transform(inProgress);
                       return Stack(
-                        alignment: Alignment.centerLeft,
+                        alignment: alignment,
                         fit: StackFit.expand,
                         children: [
                           if (previousWrapped != null)
@@ -208,16 +235,25 @@ class _PlayerLyricsPreviewState extends State<PlayerLyricsPreview>
                               lines: previousWrapped,
                               style: style,
                               maxWidth: maxWidth,
-                              opacity: 1 - fadeOutT,
+                              alignment: alignment,
+                              textAlign: textAlign,
+                              opacity: (1 - fadeOutT) * baseOpacity,
                               translateY:
-                                  -_direction * _outgoingTravel * outMoveT,
+                                  -_direction *
+                                  renderParams.coverOutgoingTravel *
+                                  outMoveT,
                               // 向上淡出（_direction == 1）时绕 X 轴负向旋转：上缘后仰收缩、
                               // 呈现 3D 向上仰翻效果；回退 seek 时对称反向翻转。
                               tiltX:
-                                  -_direction * _maxOutgoingTiltRad * outMoveT,
-                              scale: 1 - _maxOutgoingScaleDrop * outMoveT,
+                                  -_direction *
+                                  renderParams.coverOutgoingTiltRad *
+                                  outMoveT,
+                              scale:
+                                  1 -
+                                  renderParams.coverOutgoingScaleDrop *
+                                      outMoveT,
                               blurSigma: glassAvailable
-                                  ? _maxOutgoingBlurSigma * blurT
+                                  ? renderParams.coverOutgoingBlurSigma * blurT
                                   : 0,
                             ),
                           _buildCueLayer(
@@ -225,10 +261,16 @@ class _PlayerLyricsPreviewState extends State<PlayerLyricsPreview>
                             lines: currentWrapped,
                             style: style,
                             maxWidth: maxWidth,
-                            opacity: previousWrapped == null ? 1 : inMoveT,
+                            alignment: alignment,
+                            textAlign: textAlign,
+                            opacity:
+                                (previousWrapped == null ? 1 : inMoveT) *
+                                baseOpacity,
                             translateY: previousWrapped == null
                                 ? 0
-                                : _direction * _incomingTravel * (1 - inMoveT),
+                                : _direction *
+                                      renderParams.coverIncomingTravel *
+                                      (1 - inMoveT),
                           ),
                         ],
                       );
@@ -248,6 +290,8 @@ class _PlayerLyricsPreviewState extends State<PlayerLyricsPreview>
     required List<String> lines,
     required TextStyle style,
     required double maxWidth,
+    required Alignment alignment,
+    required TextAlign textAlign,
     required double opacity,
     required double translateY,
     double tiltX = 0,
@@ -257,12 +301,12 @@ class _PlayerLyricsPreviewState extends State<PlayerLyricsPreview>
     final displayText = lines.join('\n');
     Widget content = FittedBox(
       fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
+      alignment: alignment,
       child: SizedBox(
         width: maxWidth.isFinite ? maxWidth : null,
         child: Text(
           displayText,
-          textAlign: TextAlign.left,
+          textAlign: textAlign,
           softWrap: true,
           style: style,
         ),
@@ -293,7 +337,7 @@ class _PlayerLyricsPreviewState extends State<PlayerLyricsPreview>
     }
     return Align(
       key: key,
-      alignment: Alignment.centerLeft,
+      alignment: alignment,
       child: Opacity(
         opacity: opacity.clamp(0.0, 1.0),
         child: Transform.translate(

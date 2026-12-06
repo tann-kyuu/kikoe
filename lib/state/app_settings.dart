@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants.dart';
 import '../core/theme/glass.dart';
 import '../services/asr/asr_filetrans_models.dart';
+import 'lyric_render_params.dart';
 
 import 'package:uuid/uuid.dart';
 
@@ -18,6 +19,7 @@ class AppSettings extends ChangeNotifier {
   final SharedPreferences _prefs;
   final Map<String, dynamic> _values;
   Timer? _saveTimer;
+  LyricRenderParams? _lyricRenderParamsCache;
 
   static const String _storageKey = StorageKeys.settings;
 
@@ -83,6 +85,7 @@ class AppSettings extends ChangeNotifier {
       changed = true;
     }
     if (!changed) return;
+    _lyricRenderParamsCache = null;
     AppEffects.glassEnabled = enableGlassEffects;
     _scheduleSave();
     notifyListeners();
@@ -359,14 +362,6 @@ class AppSettings extends ChangeNotifier {
   // 歌词
   // ---------------------------------------------------------------------------
 
-  double get lyricFontSize => extra<double>('lyricFontSize', 17.0);
-
-  set lyricFontSize(double value) {
-    _values['lyricFontSize'] = value;
-    _scheduleSave();
-    notifyListeners();
-  }
-
   /// 歌词是否居中显示。
   bool get lyricCenter => _values['lyricCenter'] != false;
 
@@ -390,6 +385,40 @@ class AppSettings extends ChangeNotifier {
 
   set coverLyricTransition(bool value) {
     _values['coverLyricTransition'] = value;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// 是否在播放页（封面页与歌词页）显示参数调整入口（默认关闭；调整后的参数单独持久保留）。
+  bool get lyricTunerEnabled => _values['lyricTunerEnabled'] == true;
+
+  set lyricTunerEnabled(bool value) {
+    if (lyricTunerEnabled == value) return;
+    _values['lyricTunerEnabled'] = value;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// 播放页封面与歌词渲染排版参数（支持在调参窗口修改并在退出或隐藏入口后持久保留）。
+  LyricRenderParams get lyricRenderParams {
+    final cached = _lyricRenderParamsCache;
+    if (cached != null) return cached;
+    final raw = _values['lyricRenderParams'];
+    final parsed = raw is Map
+        ? LyricRenderParams.fromJson(Map<String, dynamic>.from(raw))
+        : LyricRenderParams.defaults;
+    return _lyricRenderParamsCache = parsed;
+  }
+
+  set lyricRenderParams(LyricRenderParams value) {
+    if (value == lyricRenderParams) return;
+    _lyricRenderParamsCache = value;
+    final diff = value.toJsonDiff();
+    if (diff.isEmpty) {
+      _values.remove('lyricRenderParams');
+    } else {
+      _values['lyricRenderParams'] = diff;
+    }
     _scheduleSave();
     notifyListeners();
   }

@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_services.dart';
-import '../../core/theme/app_theme.dart';
 import '../../data/models/playback_track.dart';
+import '../../state/app_settings.dart';
 import '../../state/playback/playback_controller.dart';
 import 'player_colors.dart';
 import 'player_common.dart';
@@ -70,6 +70,17 @@ class PlayerCoverArea extends StatelessWidget {
     final track = controller.current;
     final url = track == null ? null : trackCoverUrl(context, track);
     final colors = PlayerColors.of(context);
+    final coverStyle = context
+        .select<AppSettings, ({double radius, double? shadowOpacity})>(
+          (s) => (
+            radius: s.lyricRenderParams.coverCornerRadius,
+            shadowOpacity: s.lyricRenderParams.coverShadowOpacityOverride,
+          ),
+        );
+    final borderRadius = BorderRadius.circular(coverStyle.radius);
+    final resolvedShadow = coverStyle.shadowOpacity == null
+        ? colors.coverShadow
+        : Colors.black.withValues(alpha: coverStyle.shadowOpacity!);
 
     // 按封面真实宽高比在可用区域内最大化（Center + AspectRatio 不会产生白边）。
     return Semantics(
@@ -84,17 +95,19 @@ class PlayerCoverArea extends StatelessWidget {
             aspectRatio: ratio,
             child: Container(
               decoration: BoxDecoration(
-                borderRadius: AppRadius.radiusSm,
-                boxShadow: [
-                  BoxShadow(
-                    color: colors.coverShadow,
-                    blurRadius: 30,
-                    offset: const Offset(0, 12),
-                  ),
-                ],
+                borderRadius: borderRadius,
+                boxShadow: resolvedShadow.a <= 0
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: resolvedShadow,
+                          blurRadius: 30,
+                          offset: const Offset(0, 12),
+                        ),
+                      ],
               ),
               child: ClipRRect(
-                borderRadius: AppRadius.radiusSm,
+                borderRadius: borderRadius,
                 child: _CoverImage(url: url),
               ),
             ),

@@ -194,5 +194,19 @@ void main() {
       textDirection: TextDirection.ltr,
     );
     expect(identical(first, third), isFalse);
+
+    final ungrouped = cache.wrap(
+      text,
+      maxStyle: white,
+      maxWidth: 260,
+      textScaler: TextScaler.noScaling,
+      textDirection: TextDirection.ltr,
+      clauseWrap: false,
+    );
+    expect(identical(first, ungrouped), isFalse);
+    // 关闭标点小句换行后直接在最大宽度处折行，不再刻意停在逗号末尾。
+    expect(ungrouped.length, greaterThanOrEqualTo(2));
+    expect(ungrouped.first.endsWith('，'), isFalse);
+    expect(ungrouped.join(), text);
   });
 }

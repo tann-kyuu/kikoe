@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kikoe/core/theme/glass.dart';
+import 'package:kikoe/core/utils/format_utils.dart';
 import 'package:kikoe/core/utils/lyric_key.dart';
 import 'package:kikoe/core/utils/subtitle_parser.dart';
 import 'package:kikoe/data/models/playback_marker.dart';
@@ -14,6 +15,7 @@ import 'package:kikoe/state/playback/player_controller.dart';
 import 'package:kikoe/ui/asr/asr_sheet.dart';
 import 'package:kikoe/ui/common/marquee_text.dart';
 import 'package:kikoe/ui/navigation/app_routes.dart';
+import 'package:kikoe/ui/player/lyric_debug_tuner.dart';
 import 'package:kikoe/ui/player/lyric_source_sheet.dart';
 import 'package:kikoe/ui/player/lyrics_fullscreen.dart';
 import 'package:kikoe/ui/player/player_colors.dart';
@@ -1425,8 +1427,8 @@ void main() {
               .first,
         )
         .style;
-    expect(activeStyle.fontSize, 19);
-    expect(activeStyle.fontWeight, FontWeight.w700);
+    expect(activeStyle.fontSize, 24);
+    expect(activeStyle.fontWeight, FontWeight.w600);
 
     final fullscreenTexts = tester.widgetList<Text>(
       find.descendant(of: fullscreenWidgets, matching: find.byType(Text)),
@@ -3037,13 +3039,13 @@ void main() {
         .map((t) => t.data ?? '')
         .toList();
 
-    // 在 360dp 宽下（可用宽 324dp，最大字号 19sp）：小句在逗号处整句换行，而非从中截断。
+    // 在 360dp 宽下（可用宽 324dp，默认激活字号 24sp）：小句在逗号处整句换行，而非从中截断。
     final cue0WhileActive = rowsOfCue(0);
     final cue1WhileInactive = rowsOfCue(1);
     expect(cue0WhileActive, ['夜里下起了小雨，', '街道安静得只剩下雨声。']);
     expect(cue1WhileInactive, ['你推门进来的时候，', '风铃轻轻响了一下。']);
 
-    // 当前歌词使用 w700，非当前歌词字重提升至 w600（加粗更清晰，且不改变折行）。
+    // 默认字重：当前歌词 w600，非当前歌词 w500，且切换激活态时不改变折行。
     final activeStyle = tester
         .widget<AnimatedDefaultTextStyle>(
           find.descendant(
@@ -3060,8 +3062,8 @@ void main() {
           ),
         )
         .style;
-    expect(activeStyle.fontWeight, FontWeight.w700);
-    expect(inactiveStyle.fontWeight, FontWeight.w600);
+    expect(activeStyle.fontWeight, FontWeight.w600);
+    expect(inactiveStyle.fontWeight, FontWeight.w500);
 
     // 切换到第 2 句激活后：第 1 句变小字、第 2 句变大字，双方换行位置保持完全一致。
     await harness.playback.seek(const Duration(seconds: 6));
@@ -3072,9 +3074,13 @@ void main() {
     expect(rowsOfCue(1), cue1WhileInactive);
   });
 
-  testWidgets('歌词区域上下边界按视觉行单位缩小与淡化，不使用 ShaderMask', (tester) async {
-    harness.playback.seedPlayingTrack(lyric: TestData.longLyric(cues: 30));
-    await pumpPlayer(tester, width: 390, height: 844);
+  testWidgets('歌词区域上下边界按单句整体缩小与淡化，不使用 ShaderMask', (tester) async {
+    final doc = SubtitleDocument.parse('''WEBVTT
+
+${[for (var i = 0; i < 30; i++) '${FormatUtils.duration(Duration(seconds: i * 3))}.000 --> ${FormatUtils.duration(Duration(seconds: (i + 1) * 3))}.000\n第$i句前半段长歌词，第$i句后半段自动换行测试内容。'].join('\n\n')}
+''');
+    harness.playback.seedPlayingTrack(lyric: doc);
+    await pumpPlayer(tester, width: 360, height: 800);
     await enterLyricsMode(tester);
 
     expect(
@@ -3093,9 +3099,24 @@ void main() {
     final scrollState = tester.state<ScrollableState>(
       find.descendant(of: listFinder, matching: find.byType(Scrollable)),
     );
-    scrollState.position.jumpTo(360);
+    scrollState.position.jumpTo(420);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
+
+    // 多行折行歌词每句仅对应 1 个 RenderLyricEdgeLine，而非每视觉行拆开过渡。
+    for (var i = 0; i < 30; i++) {
+      final cueFinder = find.byKey(ValueKey<String>('lyrics-line-$i'));
+      if (cueFinder.evaluate().isEmpty) continue;
+      final cueEdges = tester.renderObjectList<RenderLyricEdgeLine>(
+        find.descendant(
+          of: cueFinder,
+          matching: find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == '_LyricEdgeLineRenderWidget',
+          ),
+        ),
+      );
+      expect(cueEdges.length, 1, reason: '第 $i 句多行歌词应共享单一整句边界过渡渲染节点');
+    }
 
     final edgeRenderObjects = tester
         .renderObjectList<RenderLyricEdgeLine>(
@@ -3114,11 +3135,11 @@ void main() {
     final edgeFaded = edgeRenderObjects.where(
       (r) => r.debugScale < 0.99 && r.debugOpacity < 0.99,
     );
-    expect(interior, isNotEmpty, reason: '视口中部的歌词行应保持原字号与满不透明度');
-    expect(edgeFaded, isNotEmpty, reason: '贴近上下边界的歌词行应按行缩小并淡化');
+    expect(interior, isNotEmpty, reason: '视口中部的整句歌词应保持原字号与满不透明度');
+    expect(edgeFaded, isNotEmpty, reason: '贴近上下边界的整句歌词应统一缩小并淡化');
   });
 
-  testWidgets('歌词自由滑动时时间位于对应行上方，且时间戳与进度条显隐带平滑上下位置过渡', (tester) async {
+  testWidgets('歌词自由滑动时时间戳浮放于对应句上方且不改变行高与手指相对位置', (tester) async {
     harness.playback.seedPlayingTrack(lyric: TestData.longLyric(cues: 25));
     await pumpPlayer(tester, width: 390, height: 844);
     await enterLyricsMode(tester);
@@ -3127,38 +3148,117 @@ void main() {
       of: find.byKey(const Key('lyrics-fullscreen')),
       matching: find.byType(ListView),
     );
+    final line2Row0 = find.byKey(const ValueKey<String>('lyrics-line-2-row-0'));
+    final line2HeightBefore = tester
+        .getRect(find.byKey(const ValueKey<String>('lyrics-line-2')))
+        .height;
 
-    // 1. 自由滑动停止跟随：记录时间戳展开过程中歌词行纵坐标平滑变化，并在展开后验证时间位于行上方。
+    // 自由滑动停止跟随：拖动结束后时间戳渐显过程中，歌词行纵坐标与词条高度完全不发生跳变。
     final drag = await tester.startGesture(tester.getCenter(listFinder));
     await tester.pump();
     await drag.moveBy(const Offset(0, -40));
     await tester.pump();
     await drag.up();
-    // 刚触发 _stopFollow：记录第 2 行歌词在展开初 / 中途 / 结束后的 top，确认平滑过渡而非一步跳变。
-    final line2Row0 = find.byKey(const ValueKey<String>('lyrics-line-2-row-0'));
     await tester.pump(const Duration(milliseconds: 16));
     final topEarly = tester.getRect(line2Row0).top;
     await tester.pump(const Duration(milliseconds: 90));
     final topMid = tester.getRect(line2Row0).top;
     await tester.pump(const Duration(milliseconds: 220));
     final topEnd = tester.getRect(line2Row0).top;
-    expect(topMid, greaterThan(topEarly));
-    expect(topEnd, greaterThanOrEqualTo(topMid));
+    expect(
+      (topMid - topEarly).abs(),
+      lessThan(0.5),
+      reason: '时间戳不参与行间距计算，过渡期歌词不应推挤位移',
+    );
+    expect((topEnd - topEarly).abs(), lessThan(0.5));
+    expect(
+      tester
+          .getRect(find.byKey(const ValueKey<String>('lyrics-line-2')))
+          .height,
+      closeTo(line2HeightBefore, 0.5),
+    );
 
     final time2Finder = find.byKey(const ValueKey<String>('lyrics-cue-time-2'));
     expect(time2Finder, findsOneWidget);
     final time2Rect = tester.getRect(time2Finder);
     final line2Rect = tester.getRect(line2Row0);
-    // 对应时间位于歌词行正上方且与歌词行左对齐。
+    // 对应时间位于歌词句文本正上方且左缘对齐。
     expect(time2Rect.bottom, lessThanOrEqualTo(line2Rect.top + 1.0));
     expect((time2Rect.left - line2Rect.left).abs(), lessThanOrEqualTo(1.0));
     expect(tester.widget<Text>(time2Finder).data, '00:06');
 
-    // 等待 4 秒自动恢复跟随并收起时间戳，避免挂起 timer。
+    // 等待 4 秒自动恢复跟随并淡出时间戳，避免挂起 timer。
     await tester.pump(const Duration(milliseconds: 4200));
     await tester.pump(const Duration(milliseconds: 280));
     await pumpFrames(tester, count: 4);
     expect(time2Finder, findsNothing);
+  });
+
+  testWidgets('从自由滚动切回自动滚动时当前句严格遵守垂直锚点', (tester) async {
+    harness.playback.seedPlayingTrack(lyric: TestData.longLyric(cues: 36));
+    await harness.playback.seek(const Duration(seconds: 30));
+    await pumpPlayer(tester, width: 390, height: 844);
+    await enterLyricsMode(tester);
+
+    final listFinder = find.descendant(
+      of: find.byKey(const Key('lyrics-fullscreen')),
+      matching: find.byType(ListView),
+    );
+    final cue10Finder = find.byKey(const ValueKey<String>('lyrics-line-10'));
+    expect(cue10Finder, findsOneWidget);
+
+    void expectCue10AtAnchor(double anchor, String reason) {
+      final viewport = tester.getRect(listFinder);
+      final cueRect = tester.getRect(cue10Finder);
+      final expectedPointY = viewport.top + viewport.height * anchor;
+      final actualPointY = cueRect.top + cueRect.height * anchor;
+      expect(
+        (actualPointY - expectedPointY).abs(),
+        lessThanOrEqualTo(3.5),
+        reason: '$reason (expected $expectedPointY, actual $actualPointY)',
+      );
+    }
+
+    expectCue10AtAnchor(0.44, '初始定位应落在默认 0.44 锚点');
+
+    // 1. 仍在视口内但被拖偏后，4 秒自动恢复跟随应精确回到 0.44 锚点。
+    await tester.drag(listFinder, const Offset(0, 120));
+    await tester.pump(const Duration(milliseconds: 4200));
+    // postFrameCallback 在帧末启动 Ticker，需先泵一帧作为 t=0 再推进动画时长。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await pumpFrames(tester, count: 6);
+    expectCue10AtAnchor(0.44, '视口内恢复自动跟随应遵守 0.44 锚点');
+
+    // 2. 调整自定义垂直锚点为 0.28，并拖到远端使当前句移出视口后等待恢复，同样严格命中新锚点。
+    harness.settings.lyricRenderParams = LyricRenderParams.defaults.copyWith(
+      followAlignment: 0.28,
+    );
+    await pumpFrames(tester, count: 4);
+    await tester.pump(const Duration(milliseconds: 400));
+    await pumpFrames(tester, count: 4);
+    expectCue10AtAnchor(0.28, '更改自定义锚点后应即时对齐 0.28');
+
+    final scrollState = tester.state<ScrollableState>(
+      find.descendant(of: listFinder, matching: find.byType(Scrollable)),
+    );
+    final drag = await tester.startGesture(tester.getCenter(listFinder));
+    await tester.pump();
+    await drag.moveBy(const Offset(0, -180));
+    await tester.pump();
+    await drag.up();
+    scrollState.position.jumpTo(scrollState.position.maxScrollExtent);
+    await tester.pump();
+    expect(cue10Finder, findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 4200));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await pumpFrames(tester, count: 6);
+    expect(cue10Finder, findsOneWidget);
+    expectCue10AtAnchor(0.28, '远距离跨屏从自由滚动切回自动跟随时应严格遵守 0.28 锚点');
   });
 
   testWidgets('播放器控制按钮不使用 Material 涟漪动画', (tester) async {
@@ -3300,5 +3400,610 @@ void main() {
       find.byKey(const ValueKey<String>('lyrics-line-22')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('设置开启入口后可在歌词页弹出可拖动调参小窗口并持久保留修改后的参数', (tester) async {
+    addTearDown(LyricDebugTuner.instance.reset);
+    String? copiedText;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedText = (call.arguments as Map?)?['text'] as String?;
+          }
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    final doc = SubtitleDocument.parse('''WEBVTT
+
+00:00:01.000 --> 00:00:05.000
+夜里下起了小雨，街道安静得只剩下雨声。
+
+00:00:05.000 --> 00:00:10.000
+你推门进来的时候，风铃轻轻响了一下。
+''');
+    harness.playback.seedPlayingTrack(lyric: doc);
+    await pumpPlayer(tester, width: 390, height: 844);
+
+    // 默认未在设置打开入口：封面页与歌词页都不显示调参按钮。
+    final toggleFinder = find.byKey(const Key('lyrics-debug-tune-toggle'));
+    expect(toggleFinder, findsNothing);
+    await enterLyricsMode(tester);
+    expect(toggleFinder, findsNothing);
+
+    // 在设置中开启「封面与歌词参数入口」：歌词页直接显示入口。
+    harness.settings.lyricTunerEnabled = true;
+    await pumpFrames(tester, count: 4);
+    expect(toggleFinder, findsOneWidget);
+
+    await tester.tap(toggleFinder);
+    await pumpFrames(tester, count: 4);
+    final panelFinder = find.byKey(const Key('lyrics-debug-tuner-panel'));
+    expect(panelFinder, findsOneWidget);
+
+    // 1. 排版 Tab：调整当前句字号、切换非当前句字重、切换标点小句换行开关，并写入 AppSettings。
+    final activeSlider = tester.widget<Slider>(
+      find.byKey(const Key('lyrics-debug-ctrl-activeFontSize')),
+    );
+    activeSlider.onChanged!(26.0);
+    await pumpFrames(tester, count: 4);
+    expect(harness.settings.lyricRenderParams.activeFontSize, 26.0);
+    final updatedActiveStyle = tester
+        .widget<AnimatedDefaultTextStyle>(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('lyrics-line-0')),
+            matching: find.byType(AnimatedDefaultTextStyle),
+          ),
+        )
+        .style;
+    expect(updatedActiveStyle.fontSize, 26.0);
+
+    await tester.tap(
+      find.byKey(const Key('lyrics-debug-ctrl-inactiveFontWeight-400')),
+    );
+    await pumpFrames(tester, count: 4);
+    final updatedInactiveStyle = tester
+        .widget<AnimatedDefaultTextStyle>(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('lyrics-line-1')),
+            matching: find.byType(AnimatedDefaultTextStyle),
+          ),
+        )
+        .style;
+    expect(updatedInactiveStyle.fontWeight, FontWeight.w400);
+
+    final clauseFinder = find.byKey(
+      const Key('lyrics-debug-ctrl-useClauseWrapping'),
+    );
+    await tester.ensureVisible(clauseFinder);
+    await tester.tap(clauseFinder);
+    await pumpFrames(tester, count: 4);
+    expect(harness.settings.lyricRenderParams.useClauseWrapping, isFalse);
+
+    // 2. 间距边界 Tab：调整标题与歌词间距，验证实际空白高度变化。
+    await tester.tap(find.byKey(const Key('lyrics-debug-tab-1')));
+    await pumpFrames(tester, count: 4);
+    final beforeLyricsTop = tester
+        .getRect(find.byKey(const Key('lyrics-fullscreen')))
+        .top;
+    final gapFinder = find.byKey(
+      const Key('lyrics-debug-ctrl-headingGapOverride'),
+    );
+    await tester.ensureVisible(gapFinder);
+    final gapSlider = tester.widget<Slider>(gapFinder);
+    gapSlider.onChanged!(22.0);
+    await pumpFrames(tester, count: 4);
+    final afterLyricsTop = tester
+        .getRect(find.byKey(const Key('lyrics-fullscreen')))
+        .top;
+    expect(afterLyricsTop - beforeLyricsTop, greaterThan(10.0));
+
+    // 3. 透明时间 Tab：开启锁定显示滑动时间戳开关。
+    await tester.tap(find.byKey(const Key('lyrics-debug-tab-2')));
+    await pumpFrames(tester, count: 4);
+    await tester.tap(
+      find.byKey(const Key('lyrics-debug-ctrl-previewTimestamps')),
+    );
+    await tester.pump(const Duration(milliseconds: 260));
+    await pumpFrames(tester, count: 4);
+    expect(
+      find.byKey(const ValueKey<String>('lyrics-cue-time-0')),
+      findsOneWidget,
+    );
+
+    // 4. 动画进度 Tab：关闭当前句细进度条并持久化到设置。
+    await tester.tap(find.byKey(const Key('lyrics-debug-tab-3')));
+    await pumpFrames(tester, count: 4);
+    await tester.tap(
+      find.byKey(const Key('lyrics-debug-ctrl-showCueProgress')),
+    );
+    await tester.pump(const Duration(milliseconds: 260));
+    await pumpFrames(tester, count: 4);
+    expect(harness.settings.lyricRenderParams.showCueProgress, isFalse);
+
+    // 关闭入口后仍保留已调整的参数（如 26sp 字号），再次打开入口后可继续查看/恢复。
+    harness.settings.lyricTunerEnabled = false;
+    await pumpFrames(tester, count: 4);
+    expect(toggleFinder, findsNothing);
+    expect(panelFinder, findsNothing);
+    expect(harness.settings.lyricRenderParams.activeFontSize, 26.0);
+    harness.settings.lyricTunerEnabled = true;
+    await pumpFrames(tester, count: 4);
+
+    // 拖动标题栏移动小窗口 + 复制参数 + 恢复默认 + 折叠 + 关闭。
+    final beforeRect = tester.getRect(panelFinder);
+    await tester.drag(
+      find.byKey(const Key('lyrics-debug-tuner-drag')),
+      const Offset(0, -80),
+    );
+    await pumpFrames(tester, count: 4);
+    expect(tester.getRect(panelFinder).top, lessThan(beforeRect.top));
+
+    await tester.tap(find.byKey(const Key('lyrics-debug-tuner-copy')));
+    await pumpFrames(tester, count: 2);
+    expect(copiedText, contains('Kikoe 歌词渲染参数'));
+    expect(copiedText, contains('activeFontSize: 26.0 sp'));
+
+    await tester.tap(find.byKey(const Key('lyrics-debug-tuner-reset')));
+    await pumpFrames(tester, count: 4);
+    expect(harness.settings.lyricRenderParams, LyricRenderParams.defaults);
+    expect(LyricDebugTuner.instance.previewTimestamps, isFalse);
+
+    await tester.tap(find.byKey(const Key('lyrics-debug-tuner-minimize')));
+    await pumpFrames(tester, count: 4);
+    expect(tester.getRect(panelFinder).height, lessThan(50));
+
+    await tester.tap(find.byKey(const Key('lyrics-debug-tuner-close')));
+    await pumpFrames(tester, count: 4);
+    expect(panelFinder, findsNothing);
+
+    // 切到横屏（含 480×320 紧屏幕）再打开调参小窗口：同样无溢出。
+    await pumpPlayer(tester, width: 480, height: 320);
+    await tester.tap(find.byKey(const Key('lyrics-debug-tune-toggle')));
+    await pumpFrames(tester, count: 4);
+    expect(panelFinder, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+    await pumpFrames(tester, count: 4);
+    await flushTimers(tester);
+  });
+
+  testWidgets('设置开启入口后可在封面页调整布局、标题与单句歌词动效参数并联动切换作用域', (tester) async {
+    String? copiedText;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedText = (call.arguments as Map?)?['text'] as String?;
+          }
+          return null;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    final doc = SubtitleDocument.parse('''WEBVTT
+
+00:00:01.000 --> 00:00:05.000
+夜里下起了小雨。
+
+00:00:05.000 --> 00:00:10.000
+风铃轻轻响了一下。
+''');
+    harness.playback.seedPlayingTrack(lyric: doc);
+    harness.settings.lyricTunerEnabled = true;
+    await pumpPlayer(tester, width: 390, height: 844);
+
+    // 封面页右上角显示调参入口；点击后默认打开「封面页」作用域标签。
+    final toggleFinder = find.byKey(const Key('lyrics-debug-tune-toggle'));
+    expect(toggleFinder, findsOneWidget);
+    await tester.tap(toggleFinder);
+    await pumpFrames(tester, count: 4);
+
+    final panelFinder = find.byKey(const Key('lyrics-debug-tuner-panel'));
+    expect(panelFinder, findsOneWidget);
+    expect(find.byKey(const Key('cover-debug-tab-0')), findsOneWidget);
+    expect(find.byKey(const Key('cover-debug-tab-1')), findsOneWidget);
+    expect(find.byKey(const Key('cover-debug-tab-2')), findsOneWidget);
+
+    // 1. 布局封面 Tab：调整左右边距、封面圆角与封面↔标题间距并即时生效。
+    final beforeCoverBox = tester.getRect(
+      find.byKey(const Key('player-cover-box')),
+    );
+    final padSlider = tester.widget<Slider>(
+      find.byKey(const Key('lyrics-debug-ctrl-coverHorizontalPadding')),
+    );
+    padSlider.onChanged!(30.0);
+    await pumpFrames(tester, count: 4);
+    final afterCoverBox = tester.getRect(
+      find.byKey(const Key('player-cover-box')),
+    );
+    expect(beforeCoverBox.width - afterCoverBox.width, closeTo(24.0, 0.5));
+
+    final radiusSlider = tester.widget<Slider>(
+      find.byKey(const Key('lyrics-debug-ctrl-coverCornerRadius')),
+    );
+    radiusSlider.onChanged!(20.0);
+    await pumpFrames(tester, count: 4);
+    final clipRect = tester.widget<ClipRRect>(
+      find.descendant(
+        of: find.byKey(const Key('player-cover-box')),
+        matching: find.byType(ClipRRect),
+      ),
+    );
+    expect(clipRect.borderRadius, BorderRadius.circular(20));
+
+    final beforeGap =
+        tester.getRect(find.byKey(const Key('player-track-title'))).top -
+        tester.getRect(find.byKey(const Key('player-cover-box'))).bottom;
+    final gapFinder = find.byKey(
+      const Key('lyrics-debug-ctrl-coverHeadingGapOverride'),
+    );
+    await tester.ensureVisible(gapFinder);
+    tester.widget<Slider>(gapFinder).onChanged!(28.0);
+    await pumpFrames(tester, count: 4);
+    final afterGap =
+        tester.getRect(find.byKey(const Key('player-track-title'))).top -
+        tester.getRect(find.byKey(const Key('player-cover-box'))).bottom;
+    expect(afterGap, closeTo(28.0, 1.5));
+    expect(afterGap - beforeGap, greaterThanOrEqualTo(9.0));
+
+    // 2. 标题歌词 Tab：调整曲目名字号、封面歌词字号/字重与水平居中。
+    await tester.tap(find.byKey(const Key('cover-debug-tab-1')));
+    await pumpFrames(tester, count: 4);
+    tester
+        .widget<Slider>(
+          find.byKey(
+            const Key('lyrics-debug-ctrl-coverTrackTitleFontSizeOverride'),
+          ),
+        )
+        .onChanged!(26.0);
+    final coverLyricSizeFinder = find.byKey(
+      const Key('lyrics-debug-ctrl-coverLyricFontSize'),
+    );
+    await tester.ensureVisible(coverLyricSizeFinder);
+    tester.widget<Slider>(coverLyricSizeFinder).onChanged!(23.0);
+    final coverLyricWeightFinder = find.byKey(
+      const Key('lyrics-debug-ctrl-coverLyricFontWeight-500'),
+    );
+    await tester.ensureVisible(coverLyricWeightFinder);
+    await tester.tap(coverLyricWeightFinder);
+    final coverLyricCenterFinder = find.byKey(
+      const Key('lyrics-debug-ctrl-coverLyricCenter'),
+    );
+    await tester.ensureVisible(coverLyricCenterFinder);
+    await tester.tap(coverLyricCenterFinder);
+    await pumpFrames(tester, count: 4);
+
+    final trackTitleText = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const Key('player-track-title')),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(trackTitleText.style?.fontSize, 26.0);
+    final previewTextFinder = find
+        .descendant(
+          of: find.byKey(const Key('player-lyrics-preview-current')),
+          matching: find.byType(Text),
+        )
+        .first;
+    final previewTextWidget = tester.widget<Text>(previewTextFinder);
+    expect(previewTextWidget.style?.fontSize, 23.0);
+    expect(previewTextWidget.style?.fontWeight, FontWeight.w500);
+    expect(previewTextWidget.textAlign, TextAlign.center);
+    final previewAreaRect = tester.getRect(
+      find.byKey(const Key('player-lyrics-preview-area')),
+    );
+    final previewTextRect = tester.getRect(previewTextFinder);
+    expect(
+      (previewTextRect.center.dx - previewAreaRect.center.dx).abs(),
+      lessThanOrEqualTo(2.0),
+    );
+
+    // 3. 切句动效 Tab：调大总时长与模糊强度后切句，验证过渡层正常渲染并完结。
+    await tester.tap(find.byKey(const Key('cover-debug-tab-2')));
+    await pumpFrames(tester, count: 4);
+    tester
+        .widget<Slider>(
+          find.byKey(const Key('lyrics-debug-ctrl-coverTransitionDurationMs')),
+        )
+        .onChanged!(500.0);
+    final blurFinder = find.byKey(
+      const Key('lyrics-debug-ctrl-coverOutgoingBlurSigma'),
+    );
+    await tester.ensureVisible(blurFinder);
+    tester.widget<Slider>(blurFinder).onChanged!(5.0);
+    await pumpFrames(tester, count: 4);
+
+    await harness.playback.seek(const Duration(seconds: 6));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(
+      find.byKey(const Key('player-lyrics-preview-outgoing')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(milliseconds: 450));
+    await pumpFrames(tester, count: 4);
+    expect(tester.takeException(), isNull);
+
+    // 4. 复制参数报告包含封面页变更；切到歌词页自动跟随切换作用域，也可手动切换回封面页。
+    await tester.tap(find.byKey(const Key('lyrics-debug-tuner-copy')));
+    await pumpFrames(tester, count: 2);
+    expect(copiedText, contains('[封面页参数]'));
+    expect(copiedText, contains('coverHorizontalPadding: 30 dp'));
+    expect(copiedText, contains('coverCornerRadius: 20 dp'));
+    expect(copiedText, contains('coverLyricCenter: 开'));
+
+    // 将调参窗拖到顶栏上方避免遮挡单句歌词点击区，再点击单句歌词进入歌词页。
+    await tester.drag(
+      find.byKey(const Key('lyrics-debug-tuner-drag')),
+      const Offset(0, -320),
+    );
+    await pumpFrames(tester, count: 4);
+    await tester.tap(find.byKey(const Key('player-lyrics-preview')));
+    await settlePortraitSlide(tester);
+    expect(find.byKey(const Key('lyrics-debug-tab-0')), findsOneWidget);
+    expect(find.byKey(const Key('cover-debug-tab-0')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('lyrics-debug-scope-cover')));
+    await pumpFrames(tester, count: 4);
+    expect(find.byKey(const Key('cover-debug-tab-0')), findsOneWidget);
+
+    // 恢复默认后全部封面与歌词参数清零，且无歌词横屏紧屏（480×320）默认打开横屏布局调参无溢出。
+    await tester.tap(find.byKey(const Key('lyrics-debug-tuner-reset')));
+    await pumpFrames(tester, count: 4);
+    expect(harness.settings.lyricRenderParams, LyricRenderParams.defaults);
+    await tester.tap(find.byKey(const Key('lyrics-debug-tuner-close')));
+    await pumpFrames(tester, count: 4);
+    expect(panelFinder, findsNothing);
+
+    harness.playback.seedPlayingTrack(withLyric: false);
+    await pumpPlayer(tester, width: 480, height: 320);
+    expect(find.byKey(const Key('lyrics-debug-tune-toggle')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('lyrics-debug-tune-toggle')));
+    await pumpFrames(tester, count: 4);
+    expect(panelFinder, findsOneWidget);
+    expect(find.byKey(const Key('landscape-layout-tab-0')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pump(const Duration(seconds: 2));
+    await pumpFrames(tester, count: 4);
+    await flushTimers(tester);
+  });
+
+  testWidgets('横屏模式下可独立调整横屏布局与横屏歌词参数，且与竖屏参数互不影响', (tester) async {
+    final doc = SubtitleDocument.parse('''WEBVTT
+
+00:00:01.000 --> 00:00:05.000
+夜里下起了小雨，街道安静得只剩下雨声。
+
+00:00:05.000 --> 00:00:10.000
+你推门进来的时候，风铃轻轻响了一下。
+''');
+    harness.playback.seedPlayingTrack(lyric: doc);
+    harness.settings.lyricTunerEnabled = true;
+
+    // 1. 先在竖屏将竖屏当前句字号改为 26.0 sp。
+    await pumpPlayer(tester, width: 390, height: 844);
+    await enterLyricsMode(tester);
+    await tester.tap(find.byKey(const Key('lyrics-debug-tune-toggle')));
+    await pumpFrames(tester, count: 4);
+    tester
+        .widget<Slider>(
+          find.byKey(const Key('lyrics-debug-ctrl-activeFontSize')),
+        )
+        .onChanged!(26.0);
+    await pumpFrames(tester, count: 4);
+    expect(
+      harness.settings.lyricRenderParams.portraitLyrics.activeFontSize,
+      26.0,
+    );
+    await tester.tap(find.byKey(const Key('lyrics-debug-tuner-close')));
+    await pumpFrames(tester, count: 4);
+
+    // 2. 切到横屏（844×390）打开调参：自动定位到「横屏歌词」，且横屏字号保持独立默认 24.0 sp。
+    await pumpPlayer(tester, width: 844, height: 390);
+    await tester.tap(find.byKey(const Key('lyrics-debug-tune-toggle')));
+    await pumpFrames(tester, count: 4);
+    expect(find.byKey(const Key('landscape-lyrics-tab-0')), findsOneWidget);
+    final beforeLandscapeStyle = tester
+        .widget<AnimatedDefaultTextStyle>(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('lyrics-line-0')),
+            matching: find.byType(AnimatedDefaultTextStyle),
+          ),
+        )
+        .style;
+    expect(beforeLandscapeStyle.fontSize, 24.0);
+
+    // 修改横屏歌词当前句字号为 18.0 sp，不影响竖屏歌词参数。
+    tester
+        .widget<Slider>(
+          find.byKey(const Key('lyrics-debug-ctrl-activeFontSize')),
+        )
+        .onChanged!(18.0);
+    await pumpFrames(tester, count: 4);
+    final afterLandscapeStyle = tester
+        .widget<AnimatedDefaultTextStyle>(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('lyrics-line-0')),
+            matching: find.byType(AnimatedDefaultTextStyle),
+          ),
+        )
+        .style;
+    expect(afterLandscapeStyle.fontSize, 18.0);
+    expect(
+      harness.settings.lyricRenderParams.landscapeLyrics.activeFontSize,
+      18.0,
+    );
+    expect(
+      harness.settings.lyricRenderParams.portraitLyrics.activeFontSize,
+      26.0,
+    );
+
+    // 支持一键从竖屏歌词复制参数到横屏歌词。
+    await tester.tap(find.byKey(const Key('landscape-lyrics-copy-portrait')));
+    await pumpFrames(tester, count: 4);
+    expect(
+      harness.settings.lyricRenderParams.landscapeLyrics.activeFontSize,
+      26.0,
+    );
+
+    // 3. 切换到「横屏布局」作用域：调整左栏占比、中缝间距与横屏标题字号。
+    await tester.tap(
+      find.byKey(const Key('lyrics-debug-scope-landscape-layout')),
+    );
+    await pumpFrames(tester, count: 4);
+    expect(find.byKey(const Key('landscape-layout-tab-0')), findsOneWidget);
+
+    final beforeCoverWidth = tester
+        .getRect(find.byKey(const Key('player-cover')))
+        .width;
+    final beforeControlsRight = tester
+        .getRect(find.byKey(const Key('player-bottom-controls')))
+        .right;
+    final beforeLyricsLeft = tester
+        .getRect(find.byKey(const Key('lyrics-fullscreen')))
+        .left;
+
+    tester
+        .widget<Slider>(
+          find.byKey(const Key('lyrics-debug-ctrl-landscapeLeftRatio')),
+        )
+        .onChanged!(0.34);
+    tester
+        .widget<Slider>(
+          find.byKey(const Key('lyrics-debug-ctrl-landscapeColumnGapOverride')),
+        )
+        .onChanged!(52.0);
+    await pumpFrames(tester, count: 4);
+
+    final afterCoverWidth = tester
+        .getRect(find.byKey(const Key('player-cover')))
+        .width;
+    final afterControlsRight = tester
+        .getRect(find.byKey(const Key('player-bottom-controls')))
+        .right;
+    final afterLyricsLeft = tester
+        .getRect(find.byKey(const Key('lyrics-fullscreen')))
+        .left;
+    expect(afterCoverWidth, lessThan(beforeCoverWidth));
+    expect(
+      afterLyricsLeft - afterControlsRight,
+      greaterThan(beforeLyricsLeft - beforeControlsRight + 10.0),
+    );
+
+    await tester.tap(find.byKey(const Key('landscape-layout-tab-1')));
+    await pumpFrames(tester, count: 4);
+    final landscapeTitleFinder = find.byKey(
+      const Key('lyrics-debug-ctrl-landscapeTrackTitleFontSizeOverride'),
+    );
+    await tester.ensureVisible(landscapeTitleFinder);
+    tester.widget<Slider>(landscapeTitleFinder).onChanged!(23.0);
+    await pumpFrames(tester, count: 4);
+    final landscapeTitleText = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const Key('player-track-title')),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(landscapeTitleText.style?.fontSize, 23.0);
+    expect(
+      harness.settings.lyricRenderParams.coverTrackTitleFontSizeOverride,
+      isNull,
+    );
+
+    // 4. 在 480×320 极端窄矮横屏下依次切换四个作用域，全部无溢出。
+    await pumpPlayer(tester, width: 480, height: 320);
+    for (final scopeKey in const [
+      Key('lyrics-debug-scope-lyrics'),
+      Key('lyrics-debug-scope-cover'),
+      Key('lyrics-debug-scope-landscape-layout'),
+      Key('lyrics-debug-scope-landscape-lyrics'),
+    ]) {
+      await tester.tap(find.byKey(scopeKey));
+      await pumpFrames(tester, count: 4);
+      expect(tester.takeException(), isNull);
+    }
+
+    await tester.pump(const Duration(seconds: 2));
+    await pumpFrames(tester, count: 4);
+    await flushTimers(tester);
+  });
+
+  testWidgets('横屏窄垂直视口下歌词边界过渡使用更宽容的默认参数与居中判定且保底当前句', (tester) async {
+    final doc = SubtitleDocument.parse('''WEBVTT
+
+${[for (var i = 0; i < 24; i++) '${FormatUtils.duration(Duration(seconds: i * 4))}.000 --> ${FormatUtils.duration(Duration(seconds: (i + 1) * 4))}.000\n第$i句横屏长句测试前半段，第$i句在短屏高度下换行并测试宽容边界过渡表现。'].join('\n\n')}
+''');
+    harness.playback.seedPlayingTrack(lyric: doc);
+    await pumpPlayer(tester, width: 844, height: 390);
+
+    final edgeRenderObjects = tester
+        .renderObjectList<RenderLyricEdgeLine>(
+          find.descendant(
+            of: find.byKey(const Key('lyrics-fullscreen')),
+            matching: find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == '_LyricEdgeLineRenderWidget',
+            ),
+          ),
+        )
+        .toList();
+    expect(edgeRenderObjects, isNotEmpty);
+
+    // 横屏自动采用更宽容的默认参数（0.10 / 36dp / minScale 0.95 / minOpacity 0.25）与 tolerant 判定。
+    final listFinder = find.descendant(
+      of: find.byKey(const Key('lyrics-fullscreen')),
+      matching: find.byType(ListView),
+    );
+    final scrollState = tester.state<ScrollableState>(
+      find.descendant(of: listFinder, matching: find.byType(Scrollable)),
+    );
+    scrollState.position.jumpTo(320);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final scrolledEdges = tester
+        .renderObjectList<RenderLyricEdgeLine>(
+          find.descendant(
+            of: find.byKey(const Key('lyrics-fullscreen')),
+            matching: find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == '_LyricEdgeLineRenderWidget',
+            ),
+          ),
+        )
+        .toList();
+    for (final r in scrolledEdges) {
+      expect(r.debugOpacity, greaterThanOrEqualTo(0.249));
+      expect(r.debugScale, greaterThanOrEqualTo(0.949));
+    }
+
+    // 切回自动跟随后切换到第 6 句，验证当前句在紧凑横屏视口内仍保底高可读（>= 0.85）。
+    await pumpPlayer(tester, width: 480, height: 320);
+    await harness.playback.seek(const Duration(seconds: 25));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 360));
+    await pumpFrames(tester, count: 6);
+    final activeEdgeFinder = find.descendant(
+      of: find.byKey(const ValueKey<String>('lyrics-line-6')),
+      matching: find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_LyricEdgeLineRenderWidget',
+      ),
+    );
+    if (activeEdgeFinder.evaluate().isNotEmpty) {
+      final activeEdge = tester.renderObject<RenderLyricEdgeLine>(
+        activeEdgeFinder,
+      );
+      expect(activeEdge.debugEdgeFactor, greaterThanOrEqualTo(0.85));
+      expect(activeEdge.debugOpacity, greaterThanOrEqualTo(0.90));
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+    await pumpFrames(tester, count: 4);
+    await flushTimers(tester);
   });
 }

@@ -564,65 +564,12 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// 歌词：字号行 + 紧凑滑块 + 字号预览 + 居中开关。
+  /// 歌词：居中开关、封面歌词切换动画开关与封面/歌词参数调整入口开关。
   Widget _buildLyricSection(BuildContext context, AppSettings settings) {
-    final scheme = Theme.of(context).colorScheme;
-    final fontSize = settings.lyricFontSize.clamp(12.0, 28.0);
     return SettingsSectionCard(
       title: '歌词',
       icon: Icons.lyrics_outlined,
       children: [
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.format_size_rounded),
-              title: const Text('歌词字号'),
-              trailing: _rowTrailingValue(
-                context,
-                '${fontSize.round()}',
-                color: scheme.primary,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(_rowInset, 0, _rowInset, 4),
-              child: Slider(
-                value: fontSize,
-                min: 12,
-                max: 28,
-                divisions: 16,
-                label: '${fontSize.round()}',
-                onChanged: (value) => settings.lyricFontSize = value,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(_rowInset, 2, _rowInset, 12),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                  borderRadius: AppRadius.radiusMd,
-                ),
-                child: Text(
-                  '示例歌词：声音就在耳边',
-                  textAlign: settings.lyricCenter
-                      ? TextAlign.center
-                      : TextAlign.left,
-                  style: TextStyle(
-                    fontSize: fontSize,
-                    height: 1.4,
-                    fontWeight: FontWeight.w500,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
         SwitchListTile(
           secondary: const Icon(Icons.format_align_center_rounded),
           title: const Text('歌词居中'),
@@ -635,6 +582,13 @@ class _SettingsPageState extends State<SettingsPage> {
           title: const Text('封面歌词切换动画'),
           value: settings.coverLyricTransition,
           onChanged: (value) => settings.coverLyricTransition = value,
+        ),
+        SwitchListTile(
+          key: const ValueKey<String>('settings-lyric-tuner-entry'),
+          secondary: const Icon(Icons.tune_rounded),
+          title: const Text('封面与歌词参数入口'),
+          value: settings.lyricTunerEnabled,
+          onChanged: (value) => settings.lyricTunerEnabled = value,
         ),
       ],
     );

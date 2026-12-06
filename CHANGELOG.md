@@ -4,6 +4,31 @@
 版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/) 的 Alpha 变体
 （见 `docs/PROJECT_MANAGEMENT.md`）。
 
+## [Unreleased] - 2026-12-06（歌词新默认值、滚动边界修复与全播放页参数调整工作台）
+
+### Added
+- **播放页参数调整正式接入设置与封面/横屏全作用域**：`lib/state/lyric_render_params.dart` 独立维护 `LyricStyleParams`（竖屏歌词与横屏歌词独立持有实例）及 `LyricRenderParams`；「设置 → 歌词」新增「封面与歌词参数入口」开关（`AppSettings.lyricTunerEnabled`，默认关），调整后参数以差分 JSON 持久化于 `AppSettings.lyricRenderParams`（关闭开关后仍持久生效）。`LyricDebugTunerOverlay` 支持在**竖屏歌词 / 封面页 / 横屏布局 / 横屏歌词**四作用域之间切换或随页面自动联动，开放封面布局/圆角/阴影/标题/单句预览动效与横屏分栏占比/安全边距/中缝/标题/工具列宽等全套可调参数，并支持横屏歌词一键复制竖屏歌词参数。
+
+### Changed
+- **歌词排版默认参数调优与横屏宽容边界**：竖屏歌词采用新默认值（`activeFontSize 24.0 / inactiveFontSize 19.0 / inactiveScale 1.000 / activeFontWeight w600 / inactiveFontWeight w500 / lineHeight 1.25 / cueVerticalPadding 11.0 / followAlignment 0.44 / edgeMinScale 0.92`）；横屏歌词拥有独立默认集合 `LyricStyleParams.landscapeDefaults`（`edgeZoneRatio 0.10 / edgeZoneMaxHeight 36.0 / edgeMinScale 0.95 / edgeMinOpacity 0.25`）与 `RenderLyricEdgeLine` 宽容边界判定（单侧过渡区不超过 20% 视口高、距离判定向句中线靠拢并保底当前句 `minEdgeFactor = 0.85`）；调参窗内边界高度下限放宽至 `8dp`、边界最小透明度上限放宽至 `1.00`。
+
+### Fixed
+- **四项歌词布局与滚动动画问题**：自由滑动时间戳改为零高度叠放（`collapseHeight: false` + 负向百分比平移），不再参与行间距计算或导致起滑瞬间手指下方歌词位移；`LyricEdgeLine` 改为包裹整句而非拆分视觉行；恢复自动滚动时通过过期索引守卫与残余偏移二次收敛严格对齐 `followAlignment` 锚点；调参浮窗移出页面下滑退出手势容器外，避免在封面页拖动浮窗时被下拉关闭手势抢占；横屏左栏窄于 `180dp` 时 `_MainControlsRow` 自动等比 `scaleDown` 防溢出。
+
+### Testing
+- `test/state_test.dart` 与 `test/widget/settings_page_test.dart` 覆盖持久开关、独立横屏配置与报告输出；`test/widget/player_page_test.dart`（69 → **73** 用例）补充自由滚动手指稳定与锚点恢复、封面页全参数调参、横屏独立布局与歌词调参（含 `480×320` 全作用域无溢出）及横屏宽容边界验证；`dart format --output=none --set-exit-if-changed lib test` 0 变更（241 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **915 / 915 全绿**（66 个测试文件）。
+
+## [Unreleased] - 2026-12-06（删除无效「歌词字号」设置并新增歌词页调试调参浮窗）
+
+### Removed
+- **设置页无效「歌词字号」残留项**：移除 `AppSettings.lyricFontSize` 及「设置 → 歌词」内的「歌词字号」滑块与「示例歌词」预览块，避免设置项与播放页固定/自适应歌词排版脱节。
+
+### Added
+- **歌词页调试模式临时调参小窗口**：新增 `lib/ui/player/lyric_debug_tuner.dart`（`LyricRenderParams`、`LyricDebugTuner`、`LyricDebugTunerOverlay`），仅在 `kDebugMode` 下于竖屏歌词顶栏及横屏右侧栏显示调参按钮；点击可弹出支持拖动、折叠、半透明透视、分 4 页签调节全部歌词渲染参数（字号/字重/缩放/行高/字距/小句换行、边距/锚点/边缘淡化与缩小、透明度/时间戳锁定预览、切句与滚动动画/进度条参数）的小窗口，并支持一键复制参数摘要及单项/全部恢复默认。`LyricLineWrapper` / `LyricWrapCache` 同步支持 `clauseWrap` 实时对比开关。
+
+### Testing
+- 更新 `test/state_test.dart` 与 `test/widget/settings_page_test.dart` 确认不再存在「歌词字号」设置，扩充 `test/lyric_line_wrapper_test.dart` 覆盖 `clauseWrap: false`，`test/widget/player_page_test.dart` 新增调试调参小窗口全交互与紧屏无溢出用例（68 → **69**）；`dart format --output=none --set-exit-if-changed lib test` 0 变更（240 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **911 / 911 全绿**（66 文件）。
+
 ## [Unreleased] - 2026-12-05（播放页竖屏三页无缝滑动、单句封面歌词与歌词排版动画重构）
 
 ### Added

@@ -23,6 +23,7 @@ import 'package:kikoe/services/subtitle/subtitle_repository.dart';
 import 'package:kikoe/services/tags/tag_catalog.dart';
 import 'package:kikoe/state/app_settings.dart';
 import 'package:kikoe/state/auth_state.dart';
+import 'package:kikoe/state/lyric_render_params.dart';
 import 'package:kikoe/state/playback/player_controller.dart';
 import 'package:kikoe/state/playback_source_state.dart';
 import 'package:kikoe/state/search_state.dart';
@@ -67,9 +68,29 @@ void main() {
       expect(settings.keepScreenOn, isTrue);
       expect(settings.sleepFadeOut, isTrue);
       expect(settings.playbackSpeed, 1.0);
-      expect(settings.lyricFontSize, 17.0);
       expect(settings.lyricCenter, isTrue);
       expect(settings.showLyricInNotification, isTrue);
+      expect(settings.lyricTunerEnabled, isFalse);
+      expect(settings.lyricRenderParams, LyricRenderParams.defaults);
+      expect(settings.lyricRenderParams.activeFontSize, 24.0);
+      expect(settings.lyricRenderParams.inactiveFontSize, 19.0);
+      expect(settings.lyricRenderParams.inactiveScale, 1.0);
+      expect(settings.lyricRenderParams.activeFontWeightValue, 600);
+      expect(settings.lyricRenderParams.inactiveFontWeightValue, 500);
+      expect(settings.lyricRenderParams.lineHeight, 1.25);
+      expect(settings.lyricRenderParams.cueVerticalPadding, 11.0);
+      expect(settings.lyricRenderParams.followAlignment, 0.44);
+      expect(settings.lyricRenderParams.edgeMinScale, 0.92);
+      // 横屏歌词拥有独立默认集合，边界参数更宽容。
+      expect(settings.lyricRenderParams.landscapeLyrics.edgeZoneRatio, 0.10);
+      expect(
+        settings.lyricRenderParams.landscapeLyrics.edgeZoneMaxHeight,
+        36.0,
+      );
+      expect(settings.lyricRenderParams.landscapeLyrics.edgeMinScale, 0.95);
+      expect(settings.lyricRenderParams.landscapeLyrics.edgeMinOpacity, 0.25);
+      expect(settings.lyricRenderParams.modifiedCount, 0);
+      expect(settings.lyricRenderParams.toJsonDiff(), isEmpty);
       expect(settings.maxConcurrentDownloads, 3);
       expect(settings.downloadSubtitles, isTrue);
       expect(settings.audioCacheLimitMb, 2048);
@@ -103,9 +124,24 @@ void main() {
         ..keepScreenOn = false
         ..sleepFadeOut = false
         ..playbackSpeed = 1.5
-        ..lyricFontSize = 20
         ..lyricCenter = false
         ..showLyricInNotification = false
+        ..lyricTunerEnabled = true
+        ..lyricRenderParams = LyricRenderParams.defaults.copyWith(
+          activeFontSize: 22.0,
+          followAlignment: 0.35,
+          coverHorizontalPadding: 24.0,
+          coverCornerRadius: 16.0,
+          coverLyricFontSize: 21.0,
+          coverLyricCenter: true,
+          coverTransitionDurationMs: 320,
+          landscapeLeftRatio: 0.38,
+          landscapeColumnGapOverride: 36.0,
+          landscapeLyrics: LyricStyleParams.landscapeDefaults.copyWith(
+            activeFontSize: 18.5,
+            edgeMinOpacity: 0.35,
+          ),
+        )
         ..maxConcurrentDownloads = 5
         ..downloadSubtitles = false
         ..audioCacheLimitMb = 1024
@@ -136,9 +172,33 @@ void main() {
       expect(reloaded.keepScreenOn, isFalse);
       expect(reloaded.sleepFadeOut, isFalse);
       expect(reloaded.playbackSpeed, 1.5);
-      expect(reloaded.lyricFontSize, 20);
       expect(reloaded.lyricCenter, isFalse);
       expect(reloaded.showLyricInNotification, isFalse);
+      expect(reloaded.lyricTunerEnabled, isTrue);
+      expect(reloaded.lyricRenderParams.activeFontSize, 22.0);
+      expect(reloaded.lyricRenderParams.followAlignment, 0.35);
+      expect(reloaded.lyricRenderParams.inactiveFontSize, 19.0);
+      expect(reloaded.lyricRenderParams.coverHorizontalPadding, 24.0);
+      expect(reloaded.lyricRenderParams.coverCornerRadius, 16.0);
+      expect(reloaded.lyricRenderParams.coverLyricFontSize, 21.0);
+      expect(reloaded.lyricRenderParams.coverLyricCenter, isTrue);
+      expect(reloaded.lyricRenderParams.coverTransitionDurationMs, 320);
+      expect(reloaded.lyricRenderParams.landscapeLeftRatio, 0.38);
+      expect(reloaded.lyricRenderParams.landscapeColumnGapOverride, 36.0);
+      expect(reloaded.lyricRenderParams.landscapeLyrics.activeFontSize, 18.5);
+      expect(reloaded.lyricRenderParams.landscapeLyrics.edgeMinOpacity, 0.35);
+      expect(reloaded.lyricRenderParams.lyricsModifiedCount, 2);
+      expect(reloaded.lyricRenderParams.coverModifiedCount, 5);
+      expect(reloaded.lyricRenderParams.landscapeLayoutModifiedCount, 2);
+      expect(reloaded.lyricRenderParams.landscapeLyricsModifiedCount, 2);
+      expect(reloaded.lyricRenderParams.modifiedCount, 11);
+      final report = reloaded.lyricRenderParams.formatReport(isDark: true);
+      expect(report, contains('[封面页参数]'));
+      expect(report, contains('[横屏布局参数]'));
+      expect(report, contains('[横屏歌词参数]'));
+      expect(report, contains('coverCornerRadius: 16 dp'));
+      expect(report, contains('coverLyricCenter: 开'));
+      expect(report, contains('landscapeLeftRatio: 38%'));
       expect(reloaded.maxConcurrentDownloads, 5);
       expect(reloaded.downloadSubtitles, isFalse);
       expect(reloaded.audioCacheLimitMb, 1024);

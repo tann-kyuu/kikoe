@@ -159,12 +159,15 @@ class LyricLineWrapper {
   }
 
   /// 将整条歌词在 [maxStyle] 与 [maxWidth] 下拆分为最终逐行显示的字符串列表。
+  ///
+  /// [clauseWrap] 为 `false` 时跳过标点小句分组，直接按常规最大行宽折行。
   static List<String> wrap(
     String text, {
     required TextStyle maxStyle,
     required double maxWidth,
     TextScaler textScaler = TextScaler.noScaling,
     TextDirection textDirection = TextDirection.ltr,
+    bool clauseWrap = true,
   }) {
     if (text.isEmpty) return const <String>[];
     final paragraphs = text.replaceAll('\r\n', '\n').split('\n');
@@ -223,6 +226,10 @@ class LyricLineWrapper {
       for (final rawParagraph in paragraphs) {
         final paragraph = rawParagraph.trim();
         if (paragraph.isEmpty) continue;
+        if (!clauseWrap) {
+          result.addAll(breakOverlongClause(paragraph));
+          continue;
+        }
         final clauses = splitClauses(paragraph);
         if (clauses.isEmpty) continue;
 
@@ -372,6 +379,7 @@ class LyricWrapCache {
   TextStyle? _style;
   TextScaler? _textScaler;
   TextDirection? _textDirection;
+  bool? _clauseWrap;
   final Map<String, List<String>> _cache = <String, List<String>>{};
 
   List<String> wrap(
@@ -380,6 +388,7 @@ class LyricWrapCache {
     required double maxWidth,
     required TextScaler textScaler,
     required TextDirection textDirection,
+    bool clauseWrap = true,
   }) {
     final bucket = maxWidth.isFinite
         ? (maxWidth * 2).floorToDouble() / 2
@@ -398,11 +407,13 @@ class LyricWrapCache {
     if (_widthBucket != bucket ||
         _style != metricStyle ||
         _textScaler != textScaler ||
-        _textDirection != textDirection) {
+        _textDirection != textDirection ||
+        _clauseWrap != clauseWrap) {
       _widthBucket = bucket;
       _style = metricStyle;
       _textScaler = textScaler;
       _textDirection = textDirection;
+      _clauseWrap = clauseWrap;
       _cache.clear();
     }
     return _cache.putIfAbsent(
@@ -413,6 +424,7 @@ class LyricWrapCache {
         maxWidth: maxWidth,
         textScaler: textScaler,
         textDirection: textDirection,
+        clauseWrap: clauseWrap,
       ),
     );
   }
