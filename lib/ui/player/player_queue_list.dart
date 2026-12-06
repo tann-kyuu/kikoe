@@ -18,6 +18,7 @@ class PlayerQueueList extends StatelessWidget {
     required this.onMenu,
     required this.onReorder,
     this.showHeader = true,
+    this.enableSwipeRemove = true,
   });
 
   final List<PlaybackTrack> queue;
@@ -26,6 +27,7 @@ class PlayerQueueList extends StatelessWidget {
   final ValueChanged<int> onRemove;
   final ValueChanged<int> onMenu;
   final bool showHeader;
+  final bool enableSwipeRemove;
 
   /// 拖动排序回调，参数语义与 [ReorderableListView.onReorder] 完全一致：
   /// 向下移动时 [newIndex] 是「移除该项之前」的插入位置，调用方
@@ -78,6 +80,7 @@ class PlayerQueueList extends StatelessWidget {
                 index: index,
                 active: index == currentIndex,
                 showWorkTitle: !sameWork,
+                enableSwipeRemove: enableSwipeRemove,
                 onPlay: () => onPlay(index),
                 onRemove: () => onRemove(index),
                 onMenu: () => onMenu(index),

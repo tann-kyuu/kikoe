@@ -119,24 +119,28 @@ class MiniPlayer extends StatelessWidget {
                       isLoading: c.isLoading,
                       isBuffering: c.isBuffering,
                     ),
-                    builder: (context, status, _) => IconButton(
+                    builder: (context, status, _) => PlayerNoRippleButton(
                       key: const Key('mini-play-pause'),
                       tooltip: status.isPlaying ? '暂停' : '播放',
-                      onPressed: () => unawaited(controller.togglePlay()),
-                      icon: _MiniPlayIcon(
+                      width: 48,
+                      height: 48,
+                      onTap: () => unawaited(controller.togglePlay()),
+                      child: _MiniPlayIcon(
                         isPlaying: status.isPlaying,
                         busy: status.isLoading || status.isBuffering,
                       ),
                     ),
                   ),
-                  IconButton(
+                  PlayerNoRippleButton(
                     key: const Key('mini-queue'),
                     tooltip: '播放列表',
-                    onPressed: () {
+                    width: 48,
+                    height: 48,
+                    onTap: () {
                       PlayerPage.openQueueOnStart = true;
                       unawaited(AppRoutes.openPlayer(context));
                     },
-                    icon: const Icon(Icons.queue_music_rounded),
+                    child: const Icon(Icons.queue_music_rounded),
                   ),
                   const SizedBox(width: 2),
                 ],

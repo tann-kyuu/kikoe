@@ -629,6 +629,13 @@ class _SettingsPageState extends State<SettingsPage> {
           value: settings.lyricCenter,
           onChanged: (value) => settings.lyricCenter = value,
         ),
+        SwitchListTile(
+          key: const ValueKey<String>('settings-cover-lyric-transition'),
+          secondary: const Icon(Icons.animation_rounded),
+          title: const Text('封面歌词切换动画'),
+          value: settings.coverLyricTransition,
+          onChanged: (value) => settings.coverLyricTransition = value,
+        ),
       ],
     );
   }

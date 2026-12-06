@@ -164,4 +164,32 @@ void main() {
     expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
     await flushTimers(tester);
   });
+
+  testWidgets('封面歌词切换动画开关写入设置并即时生效', (tester) async {
+    await pumpSettings(tester);
+    final switchFinder = find.byKey(
+      const ValueKey<String>('settings-cover-lyric-transition'),
+    );
+    await tester.scrollUntilVisible(
+      switchFinder,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await Scrollable.ensureVisible(
+      tester.element(switchFinder),
+      alignment: 0.5,
+    );
+    await pumpFrames(tester, count: 4);
+
+    expect(find.text('封面歌词切换动画'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+    expect(harness.settings.coverLyricTransition, isTrue);
+
+    await tester.tap(switchFinder);
+    await pumpFrames(tester, count: 4);
+
+    expect(harness.settings.coverLyricTransition, isFalse);
+    expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+    await flushTimers(tester);
+  });
 }

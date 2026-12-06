@@ -130,6 +130,88 @@ class PlayerCoverImage extends StatelessWidget {
   }
 }
 
+/// 播放器控制按钮无涟漪按压反馈容器。
+///
+/// 不使用 Material 水波纹（InkRipple / InkSparkle / InkSplash），按下时仅提供
+/// 轻微缩放与透明度反馈，保持语义标签、鼠标指针与悬浮提示完整。
+class PlayerNoRippleButton extends StatefulWidget {
+  const PlayerNoRippleButton({
+    super.key,
+    required this.tooltip,
+    required this.onTap,
+    required this.child,
+    this.onLongPress,
+    this.width,
+    this.height,
+    this.pressedScale = 0.90,
+    this.pressedOpacity = 0.72,
+  });
+
+  final String tooltip;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final Widget child;
+  final double? width;
+  final double? height;
+  final double pressedScale;
+  final double pressedOpacity;
+
+  @override
+  State<PlayerNoRippleButton> createState() => _PlayerNoRippleButtonState();
+}
+
+class _PlayerNoRippleButtonState extends State<PlayerNoRippleButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onTap != null || widget.onLongPress != null;
+    Widget content = AnimatedOpacity(
+      opacity: _pressed ? widget.pressedOpacity : 1.0,
+      duration: const Duration(milliseconds: 90),
+      curve: Curves.easeOut,
+      child: AnimatedScale(
+        scale: _pressed ? widget.pressedScale : 1.0,
+        duration: const Duration(milliseconds: 90),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
+    );
+    if (widget.width != null || widget.height != null) {
+      content = SizedBox(
+        width: widget.width,
+        height: widget.height,
+        child: Center(child: content),
+      );
+    }
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+      child: Tooltip(
+        message: widget.tooltip,
+        child: Semantics(
+          button: true,
+          enabled: enabled,
+          label: widget.tooltip,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            onTapDown: enabled ? (_) => _setPressed(true) : null,
+            onTapUp: enabled ? (_) => _setPressed(false) : null,
+            onTapCancel: enabled ? () => _setPressed(false) : null,
+            child: content,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 播放页通用的「工具按钮」（图标 + 文案）。
 class PlayerToolButton extends StatelessWidget {
   const PlayerToolButton({
@@ -152,9 +234,9 @@ class PlayerToolButton extends StatelessWidget {
     final theme = Theme.of(context);
     final baseColor = color ?? PlayerColors.of(context).foreground;
     final effective = active ? baseColor : baseColor.withValues(alpha: 0.62);
-    return InkWell(
+    return PlayerNoRippleButton(
+      tooltip: label,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Column(

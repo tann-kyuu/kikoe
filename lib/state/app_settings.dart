@@ -385,6 +385,15 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 封面页单句歌词切换时是否启用过渡动画（默认开启）。
+  bool get coverLyricTransition => _values['coverLyricTransition'] != false;
+
+  set coverLyricTransition(bool value) {
+    _values['coverLyricTransition'] = value;
+    _scheduleSave();
+    notifyListeners();
+  }
+
   // ---------------------------------------------------------------------------
   // 下载 / 缓存
   // ---------------------------------------------------------------------------

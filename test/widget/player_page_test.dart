@@ -15,6 +15,7 @@ import 'package:kikoe/ui/asr/asr_sheet.dart';
 import 'package:kikoe/ui/common/marquee_text.dart';
 import 'package:kikoe/ui/navigation/app_routes.dart';
 import 'package:kikoe/ui/player/lyric_source_sheet.dart';
+import 'package:kikoe/ui/player/lyrics_fullscreen.dart';
 import 'package:kikoe/ui/player/player_colors.dart';
 import 'package:kikoe/ui/player/player_common.dart';
 import 'package:kikoe/ui/player/player_cover_area.dart';
@@ -132,10 +133,29 @@ void main() {
     await drainImageCacheTimers(tester);
   }
 
+  Future<void> settlePortraitSlide(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await pumpFrames(tester, count: 4);
+  }
+
   Future<void> enterLyricsMode(WidgetTester tester) async {
     await tester.tap(find.byKey(const Key('player-lyrics-preview')));
-    await pumpFrames(tester, count: 8);
+    await settlePortraitSlide(tester);
   }
+
+  Future<void> toggleQueueAndSettle(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('player-queue')));
+    await settlePortraitSlide(tester);
+  }
+
+  /// 检查当前封面页不含竖向滚动容器（允许竖屏三页切换用的横向 PageView）。
+  Finder verticalScrollables() => find.byWidgetPredicate(
+    (widget) =>
+        widget is Scrollable &&
+        (widget.axisDirection == AxisDirection.down ||
+            widget.axisDirection == AxisDirection.up),
+  );
 
   Future<void> settleDialog(WidgetTester tester) async {
     await tester.pump();
@@ -186,7 +206,7 @@ void main() {
     expect(find.text('去作品详情页选择曲目开始播放'), findsOneWidget);
   });
 
-  testWidgets('封面模式：单屏固定 / 真实比例封面 / 三行歌词预览', (tester) async {
+  testWidgets('封面模式：单屏固定 / 真实比例封面 / 单句左对齐歌词与标题', (tester) async {
     harness.playback.seedPlayingTrack();
     await pumpPlayer(tester);
 
@@ -199,7 +219,7 @@ void main() {
     // 封面页顶栏不再显示标题（标题行只属于歌词页）。
     expect(find.byKey(const Key('player-work-title-bar')), findsNothing);
     expect(find.byKey(const Key('player-playlist-title')), findsNothing);
-    // 第五轮：标题区三行（曲目名 / 作品名 / 路径）各自独立。
+    // 第五轮：标题区三行（曲目名 / 作品名 / 路径）各自独立且均左对齐。
     expect(find.byKey(const Key('player-track-title')), findsOneWidget);
     expect(find.byKey(const Key('player-work-title')), findsOneWidget);
     expect(find.byKey(const Key('player-path')), findsOneWidget);
@@ -234,8 +254,28 @@ void main() {
       find.byKey(const Key('player-cover-box')),
     );
     expect(coverBox.aspectRatio, closeTo(4 / 3, 0.02));
-    expect(find.textContaining('夜里下起了小雨'), findsWidgets);
-    expect(find.byType(Scrollable), findsNothing);
+    // 封面页仅显示当前一句歌词（不显示上下句），且标题与歌词均左对齐。
+    expect(find.textContaining('夜里下起了小雨'), findsOneWidget);
+    expect(find.textContaining('风铃轻轻响了一下'), findsNothing);
+    final trackTitleText = tester.widget<Text>(
+      find
+          .descendant(
+            of: find.byKey(const Key('player-track-title')),
+            matching: find.byType(Text),
+          )
+          .first,
+    );
+    expect(trackTitleText.textAlign, TextAlign.left);
+    final previewText = tester.widget<Text>(
+      find
+          .descendant(
+            of: find.byKey(const Key('player-lyrics-preview')),
+            matching: find.byType(Text),
+          )
+          .first,
+    );
+    expect(previewText.textAlign, TextAlign.left);
+    expect(verticalScrollables(), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -251,7 +291,7 @@ void main() {
       await drainImageCacheTimers(tester);
       expect(tester.takeException(), isNull, reason: '封面模式 $size 异常');
       expect(find.byKey(const Key('player-cover')), findsOneWidget);
-      expect(find.byType(Scrollable), findsNothing);
+      expect(verticalScrollables(), findsNothing);
 
       await enterLyricsMode(tester);
       expect(tester.takeException(), isNull, reason: '歌词模式 $size 异常');
@@ -952,15 +992,20 @@ void main() {
     await pumpPlayer(tester);
 
     await tester.tap(find.byKey(const Key('player-queue')));
-    // 队列页与播放主体之间使用 AnimatedSwitcher（淡入 + 轻微滑入）过渡，
-    // 动画结束后旧播放界面移除。
+    // 竖屏使用三页横向 PageView 平移过渡：过渡中途队列与封面并存，动画结束后仅留队列页。
     await tester.pump();
-    expect(find.byType(AnimatedSwitcher), findsWidgets);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byKey(const Key('player-portrait-pager')), findsOneWidget);
     expect(find.byKey(const Key('player-queue-list')), findsOneWidget);
-    await pumpFrames(tester, count: 6);
+    expect(find.byKey(const Key('player-cover')), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 280));
+    await pumpFrames(tester, count: 4);
     expect(find.byKey(const Key('player-sleep')), findsNothing);
     expect(find.byKey(const Key('player-queue-list')), findsOneWidget);
-    expect(find.text('播放列表'), findsWidgets);
+    expect(find.byKey(const Key('player-cover')), findsNothing);
+    // 播放列表页顶栏不再显示「播放列表」标题字样，仅保留收起按钮。
+    expect(find.text('播放列表'), findsNothing);
     expect(find.textContaining('当前播放队列 · 3 首'), findsOneWidget);
     // 第 19 轮：删除「长按拖动排序」提示文案（长按拖动功能本身保留，
     // 由下方「队列长按拖动」用例覆盖）；标题「当前播放队列 · N 首」保留。
@@ -981,12 +1026,12 @@ void main() {
     );
 
     await tester.tap(find.byKey(const Key('player-queue-close')));
-    await pumpFrames(tester, count: 6);
+    await settlePortraitSlide(tester);
     expect(find.byKey(const Key('player-queue-list')), findsNothing);
     expect(find.byKey(const Key('player-cover')), findsOneWidget);
   });
 
-  testWidgets('播放列表按钮高亮：同宽占位、主色圆 + 图标反色，前后控件不位移（深/浅双模式）', (tester) async {
+  testWidgets('播放列表按钮高亮：同宽占位、切换过程平滑变色、前后控件不位移（深/浅双模式）', (tester) async {
     Future<void> verifyMode(ThemeMode themeMode) async {
       harness.playback.seedPlayingTrack();
       await pumpPlayer(tester, themeMode: themeMode);
@@ -1000,7 +1045,25 @@ void main() {
       );
 
       await tester.tap(queueFinder);
-      await pumpFrames(tester, count: 6);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      // 切换过渡中途：底部播放列表按钮高亮圆呈中间透明度，平滑变色。
+      final midCircle = tester
+          .widgetList<Container>(
+            find.descendant(of: queueFinder, matching: find.byType(Container)),
+          )
+          .where(
+            (c) =>
+                c.decoration is BoxDecoration &&
+                (c.decoration! as BoxDecoration).shape == BoxShape.circle,
+          )
+          .single;
+      final midColor = (midCircle.decoration! as BoxDecoration).color!;
+      expect(midColor.a, greaterThan(0.05));
+      expect(midColor.a, lessThan(0.99));
+
+      await tester.pump(const Duration(milliseconds: 280));
+      await pumpFrames(tester, count: 4);
       final activeQueueFinder = find.byKey(const Key('player-queue'));
       expect(tester.getRect(activeQueueFinder), inactiveRect);
       expect(tester.getRect(nextFinder), nextRect);
@@ -1035,7 +1098,7 @@ void main() {
       expect(inactiveIcon.color, isNot(expectedActiveIcon));
 
       await tester.tap(find.byKey(const Key('player-queue-close')));
-      await pumpFrames(tester, count: 6);
+      await settlePortraitSlide(tester);
       expect(
         tester.getRect(find.byKey(const Key('player-queue'))),
         inactiveRect,
@@ -1049,8 +1112,7 @@ void main() {
   testWidgets('播放列表项菜单：下一首 / 上移 / 下移 / 从队列移除', (tester) async {
     harness.playback.seedPlayingTrack();
     await pumpPlayer(tester);
-    await tester.tap(find.byKey(const Key('player-queue')));
-    await pumpFrames(tester, count: 6);
+    await toggleQueueAndSettle(tester);
 
     await tester.tap(find.byKey(const Key('player-queue-item-more-1')));
     await tester.pump();
@@ -1081,8 +1143,7 @@ void main() {
     await pumpPlayer(tester);
     final originalCurrent = harness.playback.current!;
     final originalPosition = harness.playback.position;
-    await tester.tap(find.byKey(const Key('player-queue')));
-    await pumpFrames(tester, count: 6);
+    await toggleQueueAndSettle(tester);
 
     // 把第 3 首拖到列表最上方：向上拖动时 newIndex 即最终位置 0。
     final dropAt = tester.getCenter(
@@ -1106,8 +1167,7 @@ void main() {
   testWidgets('队列页不再有「清空」入口；clearQueue API 保留且空态布局不变', (tester) async {
     harness.playback.seedPlayingTrack();
     await pumpPlayer(tester);
-    await tester.tap(find.byKey(const Key('player-queue')));
-    await pumpFrames(tester, count: 6);
+    await toggleQueueAndSettle(tester);
 
     // 列表标题右侧按钮 / 菜单项 / 确认弹窗均已移除。
     expect(find.byKey(const Key('player-queue-clear')), findsNothing);
@@ -1125,57 +1185,82 @@ void main() {
     expect(find.byKey(const Key('player-queue-close')), findsOneWidget);
   });
 
-  testWidgets('歌词页即时切换；左右滑动返回封面（拖动中两层并存）', (tester) async {
+  testWidgets('竖屏三页横向平移无缝衔接：左播放列表 / 中封面 / 右歌词，拖动中两层并存', (tester) async {
     harness.playback.seedPlayingTrack();
     await pumpPlayer(tester);
 
-    // 进入歌词为即时切换（无整页滑入动画，也无旧回封面按钮）。
-    await enterLyricsMode(tester);
+    // 默认在中间封面页。
+    expect(find.byKey(const Key('player-cover')), findsOneWidget);
+    expect(find.byKey(const Key('player-queue-list')), findsNothing);
+    expect(find.byKey(const Key('lyrics-fullscreen')), findsNothing);
+
+    // 从封面页左滑进入右侧歌词页（拖动中封面与歌词并存平移）。
+    final toLyrics = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('player-cover'))),
+    );
+    await tester.pump();
+    await toLyrics.moveBy(const Offset(-80, 0));
+    await tester.pump();
+    await toLyrics.moveBy(const Offset(-140, 0));
+    await tester.pump();
+    expect(find.byKey(const Key('player-cover')), findsOneWidget);
+    expect(find.byKey(const Key('lyrics-fullscreen')), findsOneWidget);
+    await toLyrics.up();
+    await settlePortraitSlide(tester);
     expect(find.byKey(const Key('lyrics-fullscreen')), findsOneWidget);
     expect(find.byKey(const Key('player-cover')), findsNothing);
-    expect(find.byKey(const Key('lyrics-back-to-cover')), findsNothing);
 
-    // 右滑：拖动过程中封面与歌词两层交叉可见。
-    final gesture = await tester.startGesture(
+    // 从右侧歌词页右滑回到中间封面页。
+    final backToCover = await tester.startGesture(
       tester.getCenter(find.byKey(const Key('lyrics-fullscreen'))),
     );
     await tester.pump();
-    await gesture.moveBy(const Offset(60, 0));
+    await backToCover.moveBy(const Offset(100, 0));
     await tester.pump();
-    await gesture.moveBy(const Offset(100, 0));
-    await tester.pump();
-    await gesture.moveBy(const Offset(100, 0));
-    await tester.pump();
-    await gesture.moveBy(const Offset(100, 0));
+    await backToCover.moveBy(const Offset(140, 0));
     await tester.pump();
     expect(find.byKey(const Key('lyrics-fullscreen')), findsOneWidget);
     expect(find.byKey(const Key('player-cover')), findsOneWidget);
-    await gesture.up();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await backToCover.up();
+    await settlePortraitSlide(tester);
     expect(find.byKey(const Key('lyrics-fullscreen')), findsNothing);
     expect(find.byKey(const Key('player-cover')), findsOneWidget);
 
-    // 左滑同样可返回封面。
-    await enterLyricsMode(tester);
-    final gesture2 = await tester.startGesture(
-      tester.getCenter(find.byKey(const Key('lyrics-fullscreen'))),
+    // 从中间封面页右滑进入左侧播放列表页。
+    final toQueue = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('player-cover'))),
     );
     await tester.pump();
-    await gesture2.moveBy(const Offset(-100, 0));
+    await toQueue.moveBy(const Offset(100, 0));
     await tester.pump();
-    await gesture2.moveBy(const Offset(-100, 0));
+    await toQueue.moveBy(const Offset(140, 0));
     await tester.pump();
-    await gesture2.moveBy(const Offset(-100, 0));
-    await tester.pump();
-    await gesture2.up();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byKey(const Key('lyrics-fullscreen')), findsNothing);
+    expect(find.byKey(const Key('player-queue-list')), findsOneWidget);
     expect(find.byKey(const Key('player-cover')), findsOneWidget);
+    await toQueue.up();
+    await settlePortraitSlide(tester);
+    expect(find.byKey(const Key('player-queue-list')), findsOneWidget);
+    expect(find.byKey(const Key('player-cover')), findsNothing);
+
+    // 在队列曲目行上直接左滑可无缝滑回封面页（不被行左滑删除抢占）。
+    final queueBack = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('player-queue-item-1'))),
+    );
+    await tester.pump();
+    await queueBack.moveBy(const Offset(-100, 0));
+    await tester.pump();
+    await queueBack.moveBy(const Offset(-140, 0));
+    await tester.pump();
+    expect(find.byKey(const Key('player-queue-list')), findsOneWidget);
+    expect(find.byKey(const Key('player-cover')), findsOneWidget);
+    await queueBack.up();
+    await settlePortraitSlide(tester);
+    expect(find.byKey(const Key('player-cover')), findsOneWidget);
+    expect(find.byKey(const Key('player-queue-list')), findsNothing);
+    expect(harness.playback.queue.length, 3);
   });
 
-  testWidgets('三段布局：底部控制栏单实例、切换/滑动时位置不变，仅中间内容交叉', (tester) async {
+  testWidgets('三段布局：底部控制栏单实例、三页切换/滑动时位置不变', (tester) async {
     harness.playback.seedPlayingTrack();
     await pumpPlayer(tester);
 
@@ -1184,13 +1269,10 @@ void main() {
     final pauseRect = tester.getRect(pauseFinder);
     final bottomRect = tester.getRect(bottomFinder);
 
-    // 进入歌词：顶部 160ms 交叉淡化期间两层顶栏可共存。
-    await tester.tap(find.byKey(const Key('player-lyrics-preview')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 80));
+    // 切到右侧歌词页：底部控制栏始终只有一份且位置不变。
+    await enterLyricsMode(tester);
+    expect(find.byKey(const Key('player-back')), findsNothing);
     expect(find.byKey(const Key('lyrics-close')), findsOneWidget);
-    expect(find.byKey(const Key('player-back')), findsOneWidget);
-    // 底部控制栏始终只有一份。
     expect(bottomFinder, findsOneWidget);
     expect(pauseFinder, findsOneWidget);
     expect(find.byKey(const Key('player-queue')), findsOneWidget);
@@ -1198,25 +1280,17 @@ void main() {
     expect(find.byKey(const Key('player-favorite')), findsOneWidget);
     expect(find.byKey(const Key('player-lyric-source')), findsOneWidget);
     expect(find.byKey(const Key('player-work-detail')), findsOneWidget);
-
-    // 顶栏淡入完成后只剩歌词顶栏。
-    await tester.pump(const Duration(milliseconds: 200));
-    await pumpFrames(tester, count: 4);
-    expect(find.byKey(const Key('player-back')), findsNothing);
-    expect(find.byKey(const Key('lyrics-close')), findsOneWidget);
     expect(tester.getRect(pauseFinder), pauseRect);
     expect(tester.getRect(bottomFinder), bottomRect);
 
-    // 滑动返回过程中：只有中间内容层出现两份，底部控制栏仍单实例且位置不变。
+    // 滑动返回封面过程中：仅中间内容层并存平移，底部控制栏仍单实例且位置不变。
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(const Key('lyrics-fullscreen'))),
     );
     await tester.pump();
     await gesture.moveBy(const Offset(100, 0));
     await tester.pump();
-    await gesture.moveBy(const Offset(100, 0));
-    await tester.pump();
-    await gesture.moveBy(const Offset(100, 0));
+    await gesture.moveBy(const Offset(140, 0));
     await tester.pump();
     expect(find.byKey(const Key('lyrics-fullscreen')), findsOneWidget);
     expect(find.byKey(const Key('player-cover')), findsOneWidget);
@@ -1226,11 +1300,16 @@ void main() {
     expect(tester.getRect(bottomFinder), bottomRect);
 
     await gesture.up();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 50));
+    await settlePortraitSlide(tester);
     expect(find.byKey(const Key('lyrics-fullscreen')), findsNothing);
     expect(find.byKey(const Key('player-cover')), findsOneWidget);
+    expect(bottomFinder, findsOneWidget);
+    expect(tester.getRect(pauseFinder), pauseRect);
+    expect(tester.getRect(bottomFinder), bottomRect);
+
+    // 切到左侧播放列表页：底部控制栏依旧单实例、位置不变。
+    await toggleQueueAndSettle(tester);
+    expect(find.byKey(const Key('player-queue-list')), findsOneWidget);
     expect(bottomFinder, findsOneWidget);
     expect(tester.getRect(pauseFinder), pauseRect);
     expect(tester.getRect(bottomFinder), bottomRect);
@@ -1289,27 +1368,25 @@ void main() {
     // 队列项标题同样不截断。
     await tester.pumpWidget(harness.app(const PlayerPage()));
     await pumpFrames(tester, count: 8);
-    await tester.tap(find.byKey(const Key('player-queue')));
-    await pumpFrames(tester, count: 6);
+    await toggleQueueAndSettle(tester);
     final queueTitle = tester.widget<Text>(find.text(longTitle).first);
     expect(queueTitle.maxLines, isNull);
   });
 
   testWidgets('歌词单语言显示且无文字阴影', (tester) async {
     harness.playback.seedPlayingTrack();
-    const original0 = '夜里下起了小雨，街道安静得只剩下雨声。';
     await pumpPlayer(tester);
 
-    // 封面预览只显示当前歌词文件的语言文本，不再混合原文/译文。
-    expect(find.text(original0), findsWidgets);
+    // 封面预览只显示当前歌词一句的文本（标点小句换行后合并还原一致），不再混合原文/译文。
     final previewTexts = tester.widgetList<Text>(
       find.descendant(
         of: find.byKey(const Key('player-lyrics-preview')),
         matching: find.byType(Text),
       ),
     );
-    expect(previewTexts, isNotEmpty);
+    expect(previewTexts, hasLength(1));
     for (final text in previewTexts) {
+      expect(text.data?.replaceAll('\n', ''), '夜里下起了小雨，街道安静得只剩下雨声。');
       expect(text.style?.shadows ?? const <Shadow>[], isEmpty);
       expect(text.maxLines, isNull);
       expect(text.overflow, isNot(TextOverflow.ellipsis));
@@ -1323,9 +1400,7 @@ void main() {
     await pumpFrames(tester, count: 4);
 
     await enterLyricsMode(tester);
-    await pumpFrames(tester, count: 4);
     expect(find.byKey(const Key('lyrics-fullscreen')), findsOneWidget);
-    expect(find.text(original0), findsOneWidget);
 
     final fullscreenWidgets = find.byKey(const Key('lyrics-fullscreen'));
     final animatedStyles = tester.widgetList<AnimatedDefaultTextStyle>(
@@ -1343,8 +1418,8 @@ void main() {
     final activeStyle = tester
         .widget<AnimatedDefaultTextStyle>(
           find
-              .ancestor(
-                of: find.text(original0),
+              .descendant(
+                of: find.byKey(const ValueKey('lyrics-line-0')),
                 matching: find.byType(AnimatedDefaultTextStyle),
               )
               .first,
@@ -1439,6 +1514,7 @@ void main() {
   testWidgets('封面宽度有/无歌词一致（取较大的无歌词宽度），标题行间距符合预期', (tester) async {
     for (final size in [
       const Size(390, 844),
+      const Size(360, 800),
       const Size(360, 640),
       const Size(375, 667),
     ]) {
@@ -1447,39 +1523,63 @@ void main() {
 
       harness.playback.seedPlayingTrack();
       await tester.pumpWidget(
-        harness.app(PlayerPage(key: ValueKey<String>('lyric-${size.width}'))),
+        harness.app(
+          PlayerPage(
+            key: ValueKey<String>('lyric-${size.width}x${size.height}'),
+          ),
+        ),
       );
       await pumpFrames(tester, count: 8);
       await settleRealAsync(tester, ms: 40);
       await pumpFrames(tester, count: 4);
       await drainImageCacheTimers(tester);
-      final withLyric = tester.getSize(
+      final withLyricRect = tester.getRect(
         find.byKey(const Key('player-cover-box')),
       );
-      final lyricCoverBottom = tester
-          .getRect(find.byKey(const Key('player-cover-box')))
-          .bottom;
+      final withLyric = withLyricRect.size;
+      final lyricCoverBottom = withLyricRect.bottom;
       final lyricTitleTop = tester
           .getRect(find.byKey(const Key('player-track-title')))
           .top;
-      // 有歌词：封面与标题行之间应有固定间距（非紧贴）。
-      expect(
-        lyricTitleTop - lyricCoverBottom,
-        inInclusiveRange(6, 18),
-        reason: '$size 有歌词时封面与标题行之间应有 padding',
+      final previewRect = tester.getRect(
+        find.byKey(const Key('player-lyrics-preview-area')),
       );
+      final coverToTitleGap = lyricTitleTop - lyricCoverBottom;
+      // 有歌词：封面与标题行始终保持紧凑接近，高屏将「封面 + 标题」整体适当下移，
+      // 避免单句歌词区过大过空。
+      expect(
+        coverToTitleGap,
+        inInclusiveRange(6, 20),
+        reason: '$size 有歌词时封面与标题行应紧密相邻（实测 $coverToTitleGap）',
+      );
+      if (size.height >= 800) {
+        expect(
+          previewRect.height,
+          inInclusiveRange(80, 210),
+          reason: '$size 高屏单句歌词区域应保持适度紧凑（实测 ${previewRect.height}）',
+        );
+      } else {
+        expect(
+          previewRect.height,
+          greaterThanOrEqualTo(60),
+          reason: '$size 小屏有歌词时应保留足够单句歌词高度（实测 ${previewRect.height}）',
+        );
+      }
 
       harness.playback.seedPlayingTrack(withLyric: false);
       await tester.pumpWidget(
-        harness.app(PlayerPage(key: ValueKey<String>('no-${size.width}'))),
+        harness.app(
+          PlayerPage(key: ValueKey<String>('no-${size.width}x${size.height}')),
+        ),
       );
       await pumpFrames(tester, count: 8);
       await settleRealAsync(tester, ms: 40);
       await pumpFrames(tester, count: 4);
       await drainImageCacheTimers(tester);
-      final withoutLyric = tester.getSize(
+      final withoutLyricRect = tester.getRect(
         find.byKey(const Key('player-cover-box')),
       );
+      final withoutLyric = withoutLyricRect.size;
 
       expect(
         withLyric.width,
@@ -1487,6 +1587,22 @@ void main() {
         reason: '$size 有/无歌词封面宽度应一致',
       );
       expect(withLyric.height, closeTo(withoutLyric.height, 0.5));
+      // 有歌词时封面顶缘应高于无歌词居中位置，同时在高屏不紧贴顶栏。
+      expect(
+        withLyricRect.top,
+        lessThanOrEqualTo(withoutLyricRect.top + 0.5),
+        reason: '$size 有歌词时封面位置应高于无歌词居中位置',
+      );
+      if (size.height >= 800) {
+        final backBottom = tester
+            .getRect(find.byKey(const Key('player-back')))
+            .bottom;
+        expect(
+          withLyricRect.top - backBottom,
+          greaterThan(20),
+          reason: '$size 高屏有歌词时封面与标题应略微下移而非紧贴顶栏',
+        );
+      }
       // 取「无歌词时较大的宽度」：左右各 18 的页面 padding 之后占满。
       expect(withoutLyric.width, closeTo(size.width - 36, 0.5));
 
@@ -1500,11 +1616,11 @@ void main() {
       final pathBottom = tester
           .getRect(find.byKey(const Key('player-path')))
           .bottom;
-      final controlsTop = tester
-          .getRect(find.byKey(const Key('player-bottom-controls')))
+      final secondaryTop = tester
+          .getRect(find.byKey(const Key('player-sleep')))
           .top;
       final gapAbove = titleTop - coverBottom;
-      final gapBelow = controlsTop - pathBottom;
+      final gapBelow = secondaryTop - pathBottom;
       expect(
         (gapBelow - gapAbove).abs(),
         lessThan(6),
@@ -1623,9 +1739,11 @@ void main() {
     // 歌词区整体位于标题下方，不重叠、不遮挡。
     expect(longLyricsRect.top, greaterThanOrEqualTo(longRect.bottom));
 
-    // 换回短文件名：标题区高度自适应收窄，歌词区相应上移。
+    // 换回短文件名：标题区高度自适应收窄，歌词区相应平滑上移。
     harness.playback.seedPlayingTrack(track: TestData.playbackTrack());
-    await pumpFrames(tester, count: 6);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await pumpFrames(tester, count: 4);
     final shortRect = tester.getRect(fileFinder);
     final shortLyricsRect = tester.getRect(
       find.byKey(const Key('lyrics-fullscreen')),
@@ -1803,8 +1921,7 @@ void main() {
     // 默认队列 3 首均来自 workId=1707990。
     harness.playback.seedPlayingTrack();
     await pumpPlayer(tester);
-    await tester.tap(find.byKey(const Key('player-queue')));
-    await pumpFrames(tester, count: 6);
+    await toggleQueueAndSettle(tester);
 
     final queueList = find.byKey(const Key('player-queue-list'));
     for (var i = 0; i < 3; i++) {
@@ -1819,7 +1936,7 @@ void main() {
       expect(tile.subtitle, isNull);
     }
     await tester.tap(find.byKey(const Key('player-queue-close')));
-    await pumpFrames(tester, count: 6);
+    await settlePortraitSlide(tester);
 
     // 混合作品：保留每条作品名。
     final otherWorkTrack = PlaybackTrack(
@@ -1838,8 +1955,7 @@ void main() {
       currentIndex: 0,
     );
     await tester.pump();
-    await tester.tap(find.byKey(const Key('player-queue')));
-    await pumpFrames(tester, count: 6);
+    await toggleQueueAndSettle(tester);
     expect(
       find.descendant(
         of: queueList,
@@ -1889,9 +2005,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 3500));
     expect(cueTimes, findsWidgets);
 
-    // 超过 4 秒无操作：自动恢复跟随。
+    // 超过 4 秒无操作：自动恢复跟随，时间戳平滑收起后移除。
     await tester.pump(const Duration(milliseconds: 900));
-    await pumpFrames(tester, count: 10);
+    await tester.pump(const Duration(milliseconds: 280));
+    await pumpFrames(tester, count: 6);
     expect(cueTimes, findsNothing);
     // 等待恢复跟随的滚动动画结束。
     await tester.pump(const Duration(milliseconds: 500));
@@ -2366,7 +2483,9 @@ void main() {
       final sleepBefore = tester.getRect(find.byKey(const Key('player-sleep')));
 
       await tester.tap(find.byKey(const Key('player-queue')));
-      await pumpFrames(tester, count: 8);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 280));
+      await pumpFrames(tester, count: 4);
       expect(tester.takeException(), isNull, reason: '${width}x$height queue');
 
       // 左封面与左底控制区、右顶部标题/三点与右底竖排功能按钮保持不变；右侧标题下方替换为播放列表。
@@ -2399,7 +2518,9 @@ void main() {
       expect(queueRect.top, greaterThanOrEqualTo(titleBefore.bottom - 1));
 
       await tester.tap(find.byKey(const Key('player-queue-close')));
-      await pumpFrames(tester, count: 8);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 280));
+      await pumpFrames(tester, count: 4);
       expect(find.byKey(const Key('player-queue-list')), findsNothing);
       expect(find.byKey(const Key('lyrics-fullscreen')), findsOneWidget);
       expect(find.byKey(const Key('player-bottom-controls')), findsOneWidget);
@@ -2514,11 +2635,15 @@ void main() {
     expect(find.byType(PlayerPage), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('player-queue')));
-    await pumpFrames(tester, count: 6);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 280));
+    await pumpFrames(tester, count: 4);
     expect(find.byKey(const Key('player-queue-list')), findsOneWidget);
 
     await tester.binding.handlePopRoute();
-    await pumpFrames(tester, count: 6);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 280));
+    await pumpFrames(tester, count: 4);
     expect(find.byKey(const Key('player-queue-list')), findsNothing);
     expect(find.byType(PlayerPage), findsOneWidget);
 
@@ -2709,5 +2834,471 @@ void main() {
     await pumpFrames(tester, count: 4);
     expect(find.byType(PlayerPage), findsNothing);
     expect(orientationCalls.last, isEmpty);
+  });
+
+  testWidgets('封面页单句歌词切换过渡动画可开关（含 3D 上仰翻与毛玻璃渐模糊），且标题与歌词左缘对齐、上下居中、大号加粗', (
+    tester,
+  ) async {
+    final prevGlass = AppEffects.glassEnabled;
+    addTearDown(() => AppEffects.glassEnabled = prevGlass);
+    harness.playback.seedPlayingTrack();
+    harness.settings.coverLyricTransition = true;
+    harness.settings.enableGlassEffects = true;
+    await pumpPlayer(tester);
+
+    final titleRect = tester.getRect(
+      find.byKey(const Key('player-track-title')),
+    );
+    final workRect = tester.getRect(find.byKey(const Key('player-work-title')));
+    final previewAreaRect = tester.getRect(
+      find.byKey(const Key('player-lyrics-preview-area')),
+    );
+    final lyricTextFinder = find
+        .descendant(
+          of: find.byKey(const Key('player-lyrics-preview-current')),
+          matching: find.byType(Text),
+        )
+        .first;
+    final lyricRect = tester.getRect(lyricTextFinder);
+    final lyricText = tester.widget<Text>(lyricTextFinder);
+    expect((titleRect.left - workRect.left).abs(), lessThanOrEqualTo(1.0));
+    expect((titleRect.left - lyricRect.left).abs(), lessThanOrEqualTo(1.0));
+    // 封面页歌词上下居中，字号与字重与歌词页当前行一致（19sp / w700）。
+    expect(
+      (lyricRect.center.dy - previewAreaRect.center.dy).abs(),
+      lessThanOrEqualTo(2.0),
+    );
+    expect(lyricText.style?.fontSize, 19);
+    expect(lyricText.style?.fontWeight, FontWeight.w700);
+    expect(
+      find.byKey(const Key('player-lyrics-preview-outgoing')),
+      findsNothing,
+    );
+
+    // 开启动画且允许毛玻璃时向上切句：淡出层带 3D 向上仰翻透视矩阵，且随进度逐渐加深模糊。
+    await harness.playback.seek(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(
+      find.byKey(const Key('player-lyrics-preview-outgoing')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('player-lyrics-preview-current')),
+      findsOneWidget,
+    );
+    final earlyTilt = tester
+        .widget<Transform>(
+          find.byKey(const Key('player-lyrics-preview-outgoing-tilt')),
+        )
+        .transform;
+    final earlyBlur = tester
+        .widget<ImageFiltered>(
+          find.byKey(const Key('player-lyrics-preview-outgoing-blur')),
+        )
+        .imageFilter;
+    // 透视系数 > 0 且绕 X 轴负向旋转（M[2,1] = sin(tiltX) * scale < 0）：上缘后仰收缩。
+    expect(earlyTilt.entry(3, 2), greaterThan(0));
+    expect(earlyTilt.entry(2, 1), lessThan(0));
+    final earlyOpacity = tester
+        .widget<Opacity>(
+          find.descendant(
+            of: find.byKey(const Key('player-lyrics-preview-outgoing')),
+            matching: find.byType(Opacity),
+          ),
+        )
+        .opacity;
+    expect(earlyOpacity, lessThan(0.6));
+
+    await tester.pump(const Duration(milliseconds: 140));
+    final lateTilt = tester
+        .widget<Transform>(
+          find.byKey(const Key('player-lyrics-preview-outgoing-tilt')),
+        )
+        .transform;
+    final lateBlur = tester
+        .widget<ImageFiltered>(
+          find.byKey(const Key('player-lyrics-preview-outgoing-blur')),
+        )
+        .imageFilter;
+    final lateOpacity = tester
+        .widget<Opacity>(
+          find.descendant(
+            of: find.byKey(const Key('player-lyrics-preview-outgoing')),
+            matching: find.byType(Opacity),
+          ),
+        )
+        .opacity;
+    // 随淡出上移推进，旧歌词较快淡化，同时 3D 仰翻角度与模糊半径同步增大。
+    expect(lateOpacity, lessThan(0.1));
+    expect(
+      lateTilt.entry(2, 1).abs(),
+      greaterThan(earlyTilt.entry(2, 1).abs()),
+    );
+    expect(lateBlur, isNot(equals(earlyBlur)));
+
+    await tester.pump(const Duration(milliseconds: 220));
+    await pumpFrames(tester, count: 4);
+    expect(
+      find.byKey(const Key('player-lyrics-preview-outgoing')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('player-lyrics-preview-outgoing-blur')),
+      findsNothing,
+    );
+    expect(find.textContaining('风铃轻轻响了一下'), findsOneWidget);
+
+    // 关闭毛玻璃效果后切句：仍保留 3D 向上仰翻效果，但不再施加模糊滤镜。
+    harness.settings.enableGlassEffects = false;
+    await tester.pump();
+    await harness.playback.seek(const Duration(seconds: 9));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(
+      find.byKey(const Key('player-lyrics-preview-outgoing')),
+      findsOneWidget,
+    );
+    final noGlassTilt = tester
+        .widget<Transform>(
+          find.byKey(const Key('player-lyrics-preview-outgoing-tilt')),
+        )
+        .transform;
+    expect(noGlassTilt.entry(3, 2), greaterThan(0));
+    expect(noGlassTilt.entry(2, 1), lessThan(0));
+    expect(
+      find.byKey(const Key('player-lyrics-preview-outgoing-blur')),
+      findsNothing,
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await pumpFrames(tester, count: 4);
+    expect(find.textContaining('欢迎光临'), findsOneWidget);
+
+    // 关闭切句动画后切句：立即切换，不产生 outgoing 过渡层与 3D/模糊效果。
+    harness.settings.enableGlassEffects = true;
+    harness.settings.coverLyricTransition = false;
+    await tester.pump();
+    await harness.playback.seek(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(
+      find.byKey(const Key('player-lyrics-preview-outgoing')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('player-lyrics-preview-outgoing-tilt')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('player-lyrics-preview-outgoing-blur')),
+      findsNothing,
+    );
+    expect(find.textContaining('夜里下起了小雨'), findsOneWidget);
+    await flushTimers(tester);
+  });
+
+  testWidgets('歌词页左缘与标题行一致；按最大字号标点小句换行在切换激活态时不改变折行', (tester) async {
+    final doc = SubtitleDocument.parse('''WEBVTT
+
+00:00:01.000 --> 00:00:05.000
+夜里下起了小雨，街道安静得只剩下雨声。
+
+00:00:05.000 --> 00:00:10.000
+你推门进来的时候，风铃轻轻响了一下。
+''');
+    harness.playback.seedPlayingTrack(lyric: doc);
+    await pumpPlayer(tester, width: 360, height: 800);
+    await enterLyricsMode(tester);
+
+    final headingRect = tester.getRect(
+      find.byKey(const Key('lyrics-track-title')),
+    );
+    final workBarRect = tester.getRect(
+      find.byKey(const Key('player-work-title-bar')),
+    );
+    final firstRowFinder = find.byKey(
+      const ValueKey<String>('lyrics-line-0-row-0'),
+    );
+    expect(firstRowFinder, findsOneWidget);
+    final firstRowRect = tester.getRect(firstRowFinder);
+    expect((headingRect.left - workBarRect.left).abs(), lessThanOrEqualTo(1.0));
+    expect(
+      (headingRect.left - firstRowRect.left).abs(),
+      lessThanOrEqualTo(1.0),
+    );
+
+    List<String> rowsOfCue(int cueIndex) => tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byKey(ValueKey<String>('lyrics-line-$cueIndex')),
+            matching: find.byType(Text),
+          ),
+        )
+        .map((t) => t.data ?? '')
+        .toList();
+
+    // 在 360dp 宽下（可用宽 324dp，最大字号 19sp）：小句在逗号处整句换行，而非从中截断。
+    final cue0WhileActive = rowsOfCue(0);
+    final cue1WhileInactive = rowsOfCue(1);
+    expect(cue0WhileActive, ['夜里下起了小雨，', '街道安静得只剩下雨声。']);
+    expect(cue1WhileInactive, ['你推门进来的时候，', '风铃轻轻响了一下。']);
+
+    // 当前歌词使用 w700，非当前歌词字重提升至 w600（加粗更清晰，且不改变折行）。
+    final activeStyle = tester
+        .widget<AnimatedDefaultTextStyle>(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('lyrics-line-0')),
+            matching: find.byType(AnimatedDefaultTextStyle),
+          ),
+        )
+        .style;
+    final inactiveStyle = tester
+        .widget<AnimatedDefaultTextStyle>(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('lyrics-line-1')),
+            matching: find.byType(AnimatedDefaultTextStyle),
+          ),
+        )
+        .style;
+    expect(activeStyle.fontWeight, FontWeight.w700);
+    expect(inactiveStyle.fontWeight, FontWeight.w600);
+
+    // 切换到第 2 句激活后：第 1 句变小字、第 2 句变大字，双方换行位置保持完全一致。
+    await harness.playback.seek(const Duration(seconds: 6));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await pumpFrames(tester, count: 4);
+    expect(rowsOfCue(0), cue0WhileActive);
+    expect(rowsOfCue(1), cue1WhileInactive);
+  });
+
+  testWidgets('歌词区域上下边界按视觉行单位缩小与淡化，不使用 ShaderMask', (tester) async {
+    harness.playback.seedPlayingTrack(lyric: TestData.longLyric(cues: 30));
+    await pumpPlayer(tester, width: 390, height: 844);
+    await enterLyricsMode(tester);
+
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('lyrics-fullscreen')),
+        matching: find.byType(ShaderMask),
+      ),
+      findsNothing,
+    );
+
+    // 向下滚动到中间段，让上下边界同时存在未展示内容。
+    final listFinder = find.descendant(
+      of: find.byKey(const Key('lyrics-fullscreen')),
+      matching: find.byType(ListView),
+    );
+    final scrollState = tester.state<ScrollableState>(
+      find.descendant(of: listFinder, matching: find.byType(Scrollable)),
+    );
+    scrollState.position.jumpTo(360);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final edgeRenderObjects = tester
+        .renderObjectList<RenderLyricEdgeLine>(
+          find.descendant(
+            of: find.byKey(const Key('lyrics-fullscreen')),
+            matching: find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == '_LyricEdgeLineRenderWidget',
+            ),
+          ),
+        )
+        .toList();
+    expect(edgeRenderObjects, isNotEmpty);
+    final interior = edgeRenderObjects.where(
+      (r) => r.debugScale == 1.0 && r.debugOpacity == 1.0,
+    );
+    final edgeFaded = edgeRenderObjects.where(
+      (r) => r.debugScale < 0.99 && r.debugOpacity < 0.99,
+    );
+    expect(interior, isNotEmpty, reason: '视口中部的歌词行应保持原字号与满不透明度');
+    expect(edgeFaded, isNotEmpty, reason: '贴近上下边界的歌词行应按行缩小并淡化');
+  });
+
+  testWidgets('歌词自由滑动时时间位于对应行上方，且时间戳与进度条显隐带平滑上下位置过渡', (tester) async {
+    harness.playback.seedPlayingTrack(lyric: TestData.longLyric(cues: 25));
+    await pumpPlayer(tester, width: 390, height: 844);
+    await enterLyricsMode(tester);
+
+    final listFinder = find.descendant(
+      of: find.byKey(const Key('lyrics-fullscreen')),
+      matching: find.byType(ListView),
+    );
+
+    // 1. 自由滑动停止跟随：记录时间戳展开过程中歌词行纵坐标平滑变化，并在展开后验证时间位于行上方。
+    final drag = await tester.startGesture(tester.getCenter(listFinder));
+    await tester.pump();
+    await drag.moveBy(const Offset(0, -40));
+    await tester.pump();
+    await drag.up();
+    // 刚触发 _stopFollow：记录第 2 行歌词在展开初 / 中途 / 结束后的 top，确认平滑过渡而非一步跳变。
+    final line2Row0 = find.byKey(const ValueKey<String>('lyrics-line-2-row-0'));
+    await tester.pump(const Duration(milliseconds: 16));
+    final topEarly = tester.getRect(line2Row0).top;
+    await tester.pump(const Duration(milliseconds: 90));
+    final topMid = tester.getRect(line2Row0).top;
+    await tester.pump(const Duration(milliseconds: 220));
+    final topEnd = tester.getRect(line2Row0).top;
+    expect(topMid, greaterThan(topEarly));
+    expect(topEnd, greaterThanOrEqualTo(topMid));
+
+    final time2Finder = find.byKey(const ValueKey<String>('lyrics-cue-time-2'));
+    expect(time2Finder, findsOneWidget);
+    final time2Rect = tester.getRect(time2Finder);
+    final line2Rect = tester.getRect(line2Row0);
+    // 对应时间位于歌词行正上方且与歌词行左对齐。
+    expect(time2Rect.bottom, lessThanOrEqualTo(line2Rect.top + 1.0));
+    expect((time2Rect.left - line2Rect.left).abs(), lessThanOrEqualTo(1.0));
+    expect(tester.widget<Text>(time2Finder).data, '00:06');
+
+    // 等待 4 秒自动恢复跟随并收起时间戳，避免挂起 timer。
+    await tester.pump(const Duration(milliseconds: 4200));
+    await tester.pump(const Duration(milliseconds: 280));
+    await pumpFrames(tester, count: 4);
+    expect(time2Finder, findsNothing);
+  });
+
+  testWidgets('播放器控制按钮不使用 Material 涟漪动画', (tester) async {
+    harness.playback.seedPlayingTrack();
+    await pumpPlayer(tester);
+
+    // 播放页主题自身禁用 Material splashFactory。
+    final playerTheme = Theme.of(
+      tester.element(find.byKey(const Key('player-back'))),
+    );
+    expect(playerTheme.splashFactory, NoSplash.splashFactory);
+
+    const buttonKeys = <Key>[
+      Key('player-back'),
+      Key('player-more'),
+      Key('player-sleep'),
+      Key('player-ab-loop'),
+      Key('player-favorite'),
+      Key('player-lyric-source'),
+      Key('player-work-detail'),
+      Key('player-queue'),
+      Key('player-previous'),
+      Key('player-play-pause'),
+      Key('player-next'),
+      Key('player-repeat'),
+    ];
+    for (final key in buttonKeys) {
+      final finder = find.byKey(key);
+      expect(finder, findsOneWidget, reason: '缺少控制按钮 $key');
+      expect(
+        find.descendant(of: finder, matching: find.byType(IconButton)),
+        findsNothing,
+        reason: '$key 不应使用带 Material 涟漪的 IconButton',
+      );
+      expect(
+        find.descendant(of: finder, matching: find.byType(InkResponse)),
+        findsNothing,
+        reason: '$key 不应使用 InkResponse 涟漪',
+      );
+      expect(
+        find.descendant(of: finder, matching: find.byType(InkWell)),
+        findsNothing,
+        reason: '$key 不应使用 InkWell 涟漪',
+      );
+    }
+
+    // 歌词行点击跳转也不使用 InkWell 涟漪。
+    await enterLyricsMode(tester);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('lyrics-fullscreen')),
+        matching: find.byType(InkWell),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('从封面页切回歌词页时歌词直接定位到当前行，不出现抽动回弹', (tester) async {
+    harness.playback.seedPlayingTrack(lyric: TestData.longLyric(cues: 40));
+    await harness.playback.seek(const Duration(seconds: 60));
+    await pumpPlayer(tester, width: 390, height: 844);
+
+    // 首次进入歌词页：快速无动画收敛到第 20 行附近（不出现 220ms+320ms 抽动）。
+    await tester.tap(find.byKey(const Key('player-lyrics-preview')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    await tester.pump(const Duration(milliseconds: 32));
+    final listFinder = find.descendant(
+      of: find.byKey(const Key('lyrics-fullscreen')),
+      matching: find.byType(ListView),
+    );
+    ScrollPosition lyricsPosition() => tester
+        .state<ScrollableState>(
+          find.descendant(of: listFinder, matching: find.byType(Scrollable)),
+        )
+        .position;
+    final firstEntryEarly = lyricsPosition().pixels;
+    await tester.pump(const Duration(milliseconds: 320));
+    await pumpFrames(tester, count: 4);
+    final settled = lyricsPosition().pixels;
+    expect(settled, greaterThan(300));
+    expect(
+      (firstEntryEarly - settled).abs(),
+      lessThan(2.0),
+      reason: '首次切入歌词页在最初两帧内就应瞬时到位（$firstEntryEarly vs $settled）',
+    );
+    expect(
+      find.byKey(const ValueKey<String>('lyrics-line-20')),
+      findsOneWidget,
+    );
+
+    // 滑回封面页（卸载 FullLyricsView）。
+    await tester.drag(
+      find.byKey(const Key('lyrics-fullscreen')),
+      const Offset(240, 0),
+    );
+    await settlePortraitSlide(tester);
+    expect(find.byKey(const Key('lyrics-fullscreen')), findsNothing);
+
+    // 再次从封面页切回歌词页：首帧即处于上次精确偏移，全程零抽动。
+    await tester.tap(find.byKey(const Key('player-lyrics-preview')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 24));
+    final reEntryFrame1 = lyricsPosition().pixels;
+    expect(
+      (reEntryFrame1 - settled).abs(),
+      lessThan(1.0),
+      reason: '切回歌词页首帧应直接落在正确偏移（$reEntryFrame1 vs $settled）',
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    expect((lyricsPosition().pixels - settled).abs(), lessThan(1.0));
+    await tester.pump(const Duration(milliseconds: 260));
+    expect((lyricsPosition().pixels - settled).abs(), lessThan(1.0));
+
+    // 在封面页停留期间曲目推进 2 句后再切回歌词页：同样在滑入初瞬时落位，滑入完成后不再抽动。
+    await tester.drag(
+      find.byKey(const Key('lyrics-fullscreen')),
+      const Offset(240, 0),
+    );
+    await settlePortraitSlide(tester);
+    await harness.playback.seek(const Duration(seconds: 66));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('player-lyrics-preview')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    await tester.pump(const Duration(milliseconds: 32));
+    final advancedEarly = lyricsPosition().pixels;
+    await tester.pump(const Duration(milliseconds: 320));
+    await pumpFrames(tester, count: 4);
+    final advancedSettled = lyricsPosition().pixels;
+    expect(advancedSettled, greaterThan(settled));
+    expect(
+      (advancedEarly - advancedSettled).abs(),
+      lessThan(2.0),
+      reason: '切句后切回歌词页不应在滑入后抽动（$advancedEarly vs $advancedSettled）',
+    );
+    expect(
+      find.byKey(const ValueKey<String>('lyrics-line-22')),
+      findsOneWidget,
+    );
   });
 }

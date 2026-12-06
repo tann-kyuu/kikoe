@@ -2,6 +2,9 @@ import 'package:flutter/material.dart'
     show
         AnimatedBuilder,
         Builder,
+        IconButton,
+        InkResponse,
+        InkWell,
         IntrinsicHeight,
         Key,
         LinearProgressIndicator,
@@ -67,6 +70,25 @@ void main() {
     await tester.tap(find.byKey(const Key('mini-play-pause')));
     await tester.pump();
     expect(harness.playback.calls, contains('togglePlay'));
+
+    // 迷你播放器控制按钮不使用 Material 涟漪（无 IconButton / InkResponse / InkWell）。
+    for (final key in const [Key('mini-play-pause'), Key('mini-queue')]) {
+      expect(
+        find.descendant(of: find.byKey(key), matching: find.byType(IconButton)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(key),
+          matching: find.byType(InkResponse),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: find.byKey(key), matching: find.byType(InkWell)),
+        findsNothing,
+      );
+    }
   });
 
   testWidgets('MiniPlayer 第一行曲目名强制单行滚动（长标题不换行、不撑高）', (tester) async {

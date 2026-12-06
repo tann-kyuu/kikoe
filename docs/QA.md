@@ -2,7 +2,7 @@
 
 > 项目：Kikoe（Kikoeru / ASMR One Flutter 客户端）
 > 环境：Flutter 3.50.1 · Dart 3.14.0 · Windows 10（主机）· Android 模拟器 1080×2400
-> 负责人：qa-verifier · 最后更新：2026-12-05（播放页手机端横屏沉浸重构、更多菜单横竖屏切换与 `360dp` 14px 溢出修复；全量 **895 / 895**，测试文件 **65**）
+> 负责人：qa-verifier · 最后更新：2026-12-05（播放页竖屏三页无缝滑动、封面单句居中大号左对齐歌词与可开关切句动画、歌词页左对齐/标点小句稳定换行/按行上下边界缩小淡化/自由滑动时间置顶/平滑纵移/切回零抽动定位及控制按钮去涟漪；全量 **910 / 910**，测试文件 **66**）
 
 ## 1. 结论摘要
 
@@ -10,11 +10,11 @@
 | --- | --- |
 | 发布版本 | **Alpha 0.1.0**（`0.1.0-alpha.12+12`，展示名由 `AppInfo.displayVersion` 统一） |
 | `flutter analyze --no-fatal-infos` | ✅ 0 error / 0 warning（Flutter 3.50+ 标记 `flutter/material.dart` 迁移提示为 info） |
-| `dart format` | ✅ `dart format --output=none --set-exit-if-changed lib test` 通过（237 文件，0 变更） |
-| `flutter test` | ✅ 全部通过（**895 / 895**；默认使用 `flutter_test` 内置字体与 CI 环境一致，免除本地双跑；2026-12-02 新增 `PlayerColors` 对比度 1 用例、播放弹层 2 用例、播放页深浅/横屏/系统栏 8 用例；2026-12-05 新增 `360×800` 防溢出与三点菜单方向切换 2 用例并更新手机横屏安全区/无返回键/队列仅替换右栏断言） |
+| `dart format` | ✅ `dart format --output=none --set-exit-if-changed lib test` 通过（239 文件，0 变更） |
+| `flutter test` | ✅ 全部通过（**910 / 910**；默认使用 `flutter_test` 内置字体与 CI 环境一致，免除本地双跑；2026-12-02 新增 11 用例至 893；2026-12-05 上半轮手机横屏沉浸与溢出修复新增 2 用例至 895；本轮竖屏三页无缝滑动、封面单句居中大号左对齐歌词、标点小句稳定换行、按行边界缩小淡化、自由滑动时间置顶/平滑纵移、切回零抽动定位与控制按钮去涟漪新增 `lyric_line_wrapper_test` 8 用例、`player_page_test` 6 用例与 `settings_page_test` 1 用例，共 **910 / 910**） |
 | Kotlin / Android 原生 | ✅ `:app:compileDebugKotlin` 编译通过（`MainActivity.kt` `kikoe/system_ui` 通道使用 `WindowInsetsControllerCompat` + 挖孔适配） |
 | 数据层 | ✅ JSON 文件存储 → SQLite schema v1（文档表 + 关系表 + DAO + `AppDatabase.hasUserData()` 老用户升级识别；新增 `audio_channel_preferences` scope） |
-| 测试文件 | **65 个测试文件 + 11 个 helper**（38 个单元/服务文件 / **648** 用例 + 27 个 Widget 文件 / **247** 用例） |
+| 测试文件 | **66 个测试文件 + 11 个 helper**（39 个单元/服务文件 / **656** 用例 + 27 个 Widget 文件 / **254** 用例） |
 | 截图 | 📌 仅本地参考：`docs/screenshots/` 已在 `.gitignore`，不随仓库分发（见 §5） |
 | 构建产物 | ✅ 最近 Release APK：`build/app/outputs/flutter-apk/app-release.apk` → 本地 `dist/kikoe-0.1.0-alpha.12+12.apk`（**69,211,954 bytes / 66.0 MB**，**2026-11-24 13:01:59** 构建，Gradle 178.6s，SHA256 `7D5F4FFCAA9C7954C64029CDC06AC1738FA4C90FB7DD0C5912533E030E51F395`）；**该包不包含欢迎引导页、播放页下滑修复、UI 布局/性能优化、合并声道、设置登录页迁移及本次播放页横屏/浅色/沉浸式系统栏改造，本轮未重新构建**；合并清单已确认 `android:enableOnBackInvokedCallback="false"`；此前 alpha.1–alpha.11 归档保留用于回滚 |
 | API Key / 凭证 | ✅ 仓库与 release 包不含任何个人凭证；构建未使用 `--dart-define` 注入 Key（用户自行在设置中配置） |
@@ -339,6 +339,16 @@ AppShell 移出舞台（`_Theater.skipCount`）；页内跟手下滑由 `Animate
 | 三点方向切换 & 14px 溢出修复 | `PlayerSystemUi.setPreferredLandscape` 支持三点菜单切换「横屏模式 / 竖屏模式」（退出播放页清空锁定）；`_MainIconButton` 固定 `padding: EdgeInsets.zero` + `BoxConstraints.tightFor`，消除 `360×800`（`1080×2400 @ 3x`）标准手机竖屏下 `14px` 右侧溢出 | `player_page_test`「竖屏 360×800（1080×2400 @ 3x）标准手机尺寸下主控件行无 14px 右侧溢出」「三点菜单支持切换「横屏模式 / 竖屏模式」，退出播放页时恢复系统方向」 |
 | 门禁 | `dart format`（237 文件 0 变更）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **895 / 895 全绿**（65 文件） | §3 / §4 |
 
+### 1.28 播放页竖屏三页无缝滑动、单句封面歌词与歌词排版动画重构（2026-12-05，alpha.12 代码线未重新打包）
+
+| 类别 | 验证内容 | 测试 / 证据 |
+| --- | --- | --- |
+| 竖屏三页无缝滑动与视差交叉过渡 | 竖屏以 `AnimationController _portraitPager`（`0..2`）衔接播放列表页（左）｜封面页（中）｜歌词页（右），采用封面 `±24dp` 视差淡化 + 目标页跟手滑入淡入；底部主控栏单实例不动、底部队列按钮随进度 `Color.lerp` 平滑变色；固定外层下滑手势包裹结构避免切页重建下层视图 | `player_page_test`「竖屏三页横向平移无缝衔接…」「三段布局：底部控制栏单实例…」 |
+| 封面页单句居中大号歌词与紧凑间距 | 封面标题与单句歌词左对齐；`PlayerLyricsPreview` 仅展示当前一句、上下居中、`19sp / w700`、支持「设置 → 歌词 → 封面歌词切换动画」（`AppSettings.coverLyricTransition`，克制幅度的淡出上移附带 3D 向上仰翻透视，毛玻璃开启时叠加缓入式逐渐高斯模糊、关闭毛玻璃时跳过模糊滤镜）；`_CoverPageLayout` 在有歌词且空间充裕时保持封面与标题紧密相邻并将整体适当下移、收紧单句歌词区高度，覆盖 `390×844` / `360×800` / `360×640` / `375×667` 且有/无歌词封面等宽 | `player_page_test`「封面宽度有/无歌词一致…」「封面页单句歌词切换过渡动画可开关（含 3D 上仰翻与毛玻璃渐模糊）…」；`settings_page_test` 封面歌词动画开关用例 |
+| 歌词页排版、按行边界过渡、平滑纵移与切回零抽动 | 新增 `LyricLineWrapper` / `LyricWrapCache` 按标点小句整体换行并基于最大激活字体预计算断点；`FullLyricsView` 取消左侧额外内边距、非当前/纯文本歌词字重提升至 `w600`、移除 `ShaderMask` 改为 `LyricEdgeLine` / `RenderLyricEdgeLine` 按视觉行左锚定缩小淡化；自由滑动时间戳置于对应歌词行上方并带 `_SmoothCollapse` / `AnimatedSize` 平滑纵移；按歌词文档记忆滚动偏移与实测行高并在首次切入采用零动画落位消除抽动 | `lyric_line_wrapper_test`（8 用例）；`player_page_test` 标点换行、字重、按行边缘缩小淡化、自由滑动时间置顶与平滑纵移、切回零抽动回归用例 |
+| 播放器控制按钮去涟漪 | 新增 `PlayerNoRippleButton`，播放页全部按钮、歌词点击手势及 `MiniPlayer` 禁用 Material 涟漪与 `splashFactory` | `player_page_test`「播放器控制按钮不使用 Material 涟漪动画」；`mini_player_test` 无涟漪断言 |
+| 门禁 | `dart format`（239 文件 0 变更）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **910 / 910 全绿**（66 文件） | §3 / §4 |
+
 ## 2. 测试矩阵
 
 ### 2.1 单元 / 服务 / 翻译 / 主题测试（38 个文件 / 648 用例）
@@ -429,13 +439,13 @@ AppShell 移出舞台（`_Theater.skipCount`）；页内跟手下滑由 `Animate
 
 ```text
 $ dart format --output=none --set-exit-if-changed lib test
-Formatted 237 files (0 changed)
+Formatted 239 files (0 changed)
 
-$ flutter analyze --no-fatal-infos --no-pub
+$ flutter analyze --no-fatal-infos
 0 error / 0 warning (Flutter 3.50.1)
 
-$ flutter test --no-pub
-All tests passed!   (895 / 895)
+$ flutter test
+All tests passed!   (909 / 909)
 
 $ .\android\gradlew.bat -p android :app:compileDebugKotlin
 BUILD SUCCESSFUL
@@ -443,18 +453,18 @@ BUILD SUCCESSFUL
 
 | 统计项 | 数值 |
 | --- | --- |
-| 测试文件 | 65（单元/服务/主题 38 文件；widget 27 文件） |
-| 用例总数 | **895**（单元/服务/主题 648；widget 247） |
+| 测试文件 | 66（单元/服务/主题 39 文件；widget 27 文件） |
+| 用例总数 | **909**（单元/服务/主题 656；widget 253） |
 | 通过率 | **100%**（`flutter_test` 默认内置字体，与 CI 一致，0 失败 / 0 跳过） |
 
-> 说明：`test/helpers/` 为测试基础设施，不含用例；2026-12-01 精简并合并为 65 文件 / 882 用例后，2026-12-02 播放页横屏/浅色/沉浸式系统栏新增 11 用例（893），2026-12-05 手机横屏沉浸重构、方向切换与 `360×800` 溢出修复在 `player_page_test.dart` 再增 2 用例（共 **895 / 895**）。
+> 说明：`test/helpers/` 为测试基础设施，不含用例；2026-12-01 精简并合并为 65 文件 / 882 用例后，2026-12-02 新增 11 用例（893），2026-12-05 上半轮新增 2 用例（895），本轮新增 `lyric_line_wrapper_test.dart`（8）、`player_page_test.dart`（+5 → 67）与 `settings_page_test.dart`（+1 → 6），共 **66 文件 / 909 用例**。
 
 ## 4. 构建与运行验证
 
 | 项目 | 命令 | 结果 |
 | --- | --- | --- |
 | 静态分析 | `flutter analyze --no-fatal-infos` | ✅ 0 error / 0 warning |
-| 全量测试 | `flutter test --no-pub` | ✅ **895 / 895**（65 个测试文件） |
+| 全量测试 | `flutter test` | ✅ **909 / 909**（66 个测试文件） |
 | Android Kotlin 编译 | `.\android\gradlew.bat -p android :app:compileDebugKotlin` | ✅ BUILD SUCCESSFUL |
 | Android Release APK（工具链升级验证） | `flutter build apk --release`（Flutter 3.50.1 / Gradle 9.5.0 / AGP 9.3.1 / KGP 2.4.20） | ✅ `build/app/outputs/flutter-apk/app-release.apk`（**70,837,167 bytes / 67.6 MB**，**2026-11-25** 构建，Gradle 182.8s，SHA256 `0A82576BA6E3383F5CFD44981FB2716A9173D417C874A35257EDE2E47EC131D6`）；R8/shrink 开启；本机无 `android/key.properties`，为 debug 签名（仅本地验证） |
 | Android Release APK（第二十三轮） | `flutter build apk --release`（**未带任何 `--dart-define`**） | ✅ `build/app/outputs/flutter-apk/app-release.apk`（**67,391,278 bytes / 64.27 MB**，**2026-11-04 20:26:42** 构建，Gradle 127.1s，SHA256 `E3ED90FE203807A5483DA0D50264CD0F05DE4020589750D22C998D8B0AD417DA`）；归档 `dist/kikoe-0.1.0-alpha.10+10.apk`；R8/shrink 开启；本机无 `android/key.properties`，仍为 debug 签名（仅本地验证） |
@@ -643,7 +653,7 @@ ASR 验收截图（本地、gitignored，不提交）：`v1_02/…`、`v1_11_lyr
 ```bash
 flutter pub get
 flutter analyze --no-fatal-infos  # 0 error / 0 warning
-flutter test                      # 895 / 895 全绿
+flutter test                      # 909 / 909 全绿
 flutter run -d windows   # 桌面预览（无音频）
 flutter run              # Android 真机 / 模拟器
 flutter build apk --release  # 发布包（不要注入任何 API Key）

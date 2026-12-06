@@ -4,6 +4,26 @@
 版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/) 的 Alpha 变体
 （见 `docs/PROJECT_MANAGEMENT.md`）。
 
+## [Unreleased] - 2026-12-05（播放页竖屏三页无缝滑动、单句封面歌词与歌词排版动画重构）
+
+### Added
+- **封面页歌词切换动画开关**：`AppSettings` 新增 `coverLyricTransition`（默认开启），「设置 → 歌词」新增「封面歌词切换动画」开关，可随时开启或关闭封面页单句歌词切句时的垂直位移、淡出 3D 向上仰翻透视、毛玻璃允许下的逐渐高斯模糊与淡入淡出过渡。
+- **标点小句稳定换行器**：新增 `lib/ui/player/lyric_line_wrapper.dart`（`LyricLineWrapper` / `LyricWrapCache`），优先按中/日/英标点切分小句作为整体自动换行（单小句宽度超过显示区时回退常规换行），按最大激活字体预先确定换行位置，消除播放态切换时的文本重排跳动。
+- **无涟漪播放器按钮**：新增 `PlayerNoRippleButton`（`lib/ui/player/player_common.dart`），以轻量化缩放与透明度反馈替代 Material 水波纹。
+
+### Changed
+- **竖屏三页横向无缝滑动与视差交叉过渡**：竖屏将「播放列表页（左）｜封面页（中）｜歌词页（右）」整合为单一连续横向手势与动画控制器（`0..2`），过渡沿用封面 `±24dp` 视差淡化 + 侧页跟手滑入淡入；播放列表页顶栏移除「播放列表」标题字样仅保留收起按钮；底部固定进度条与主控行单实例不动，底部播放列表按键随滑动进度平滑变色（横屏队列切换同步平滑变色）；竖屏队列行关闭左滑移除以避免与右滑/左滑切页手势冲突。
+- **封面页单句左对齐大号歌词与紧凑间距**：封面页曲目标题、作品名、路径与歌词统一改为左对齐；有歌词且纵向空间充裕时，`_CoverPageLayout` 保持封面与标题行紧密相邻并将多余留白主要分配给封面顶距，使「封面 + 标题」整体适当下移、单句歌词区域保持紧凑不空旷（小屏保持基础间距不挤压）；`PlayerLyricsPreview` 改为仅展示当前一句歌词、在歌词预览区域内上下居中、字号字重对齐歌词页激活态（`19sp / w700`）并共用标点小句换行规则。
+- **歌词页对齐、字重、按行边界过渡与平滑纵移**：`FullLyricsView` 左内边距清零（与竖屏/横屏标题行严格左对齐），非当前歌词与纯文本歌词字重由 `w500` 提升至 `w600`；移除 `ShaderMask` 像素渐变裁切，改由 `LyricEdgeLine` / `RenderLyricEdgeLine` 按单个视觉行为单位在视口上下边界执行左锚定缩小与淡化；自由滑动时对应起始时间置于每句歌词上方；时间戳展开/收起、当前句进度条显隐与标题区高度变化均带平滑上下位置过渡。
+- **播放器控制按钮去涟漪**：播放页顶栏、次级动作、主控制行、播放/暂停、队列按钮与 `MiniPlayer` 控制按钮全部移除 Material 涟漪，播放页深/浅主题同步禁用 `splashFactory`，歌词点击跳转改用无涟漪手势。
+
+### Fixed
+- 修复 `PlayerPage` 切换队列/歌词时外层下滑手势包裹条件分支变化导致 `Scaffold` / `PlayerBackground` / 横屏 `AnimatedSwitcher` 意外重建的问题。
+- 修复从封面页切回歌词页时 `FullLyricsView` 从顶部 `0` 偏移重建并触发 220ms 扫描动画 + 320ms `ensureVisible` 动画导致歌词抽动的问题：按歌词文档记忆已对齐偏移与实测行高作为 `ScrollController.initialScrollOffset`，首次进入/切换歌词采用零动画瞬时落位并支持双向懒加载扫描，停留在歌词页时的常规切句与自动恢复跟随继续保持平滑滚动。
+
+### Testing
+- 新增 `test/lyric_line_wrapper_test.dart`（8 用例），扩充 `test/widget/player_page_test.dart`（62 → **68**）、`test/widget/settings_page_test.dart`（5 → **6**）与 `test/widget/mini_player_test.dart`；`dart format --output=none --set-exit-if-changed lib test` 0 变更（239 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **910 / 910 全绿**（66 个测试文件）。
+
 ## [Unreleased] - 2026-12-05（播放页手机端横屏沉浸重构、更多菜单横竖屏切换与 14px 溢出修复）
 
 ### Changed
