@@ -6,13 +6,11 @@
 
 **非官方 [Kikoeru](https://github.com/kikoeru-project/kikoeru-express) / [ASMR One](https://asmr.one) 移动客户端**
 
-基于 Flutter 与 Material 3 构建，界面语言为中文
-
 [![Version](https://img.shields.io/badge/Version-0.1.0-F8BBD0?style=flat-square&labelColor=333333)](CHANGELOG.md)
 [![Status](https://img.shields.io/badge/Status-%E7%A7%AF%E6%9E%81%E5%BC%80%E5%8F%91%E4%B8%AD-EC407A?style=flat-square&labelColor=333333)](docs/ROADMAP.md)
 [![Flutter](https://img.shields.io/badge/Flutter-3.50.1-02569B?style=flat-square&logo=flutter&logoColor=white&labelColor=333333)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.14.0-0175C2?style=flat-square&logo=dart&logoColor=white&labelColor=333333)](https://dart.dev)
-[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Windows%20Preview-3DDC84?style=flat-square&logo=android&logoColor=white&labelColor=333333)](CONTRIBUTING.md)
+[![Platform](https://img.shields.io/badge/Platform-Android%20-3DDC84?style=flat-square&logo=android&logoColor=white&labelColor=333333)](CONTRIBUTING.md)
 [![UI](https://img.shields.io/badge/UI-Material%203-757575?style=flat-square&logo=materialdesign&logoColor=white&labelColor=333333)](https://m3.material.io)
 
 </div>
@@ -27,7 +25,6 @@
 ## 核心功能
 
 ### 浏览与搜索
-- **多数据源信息流**：支持切换「最新作品 / 热门作品 / 推荐作品」，按字段与升降序排序，并提供「随心听」随机推荐。
 - **首页集成搜索**：聚焦展开全屏搜索面板，支持搜索历史、标签 / 社团 / 声优联想以及评分、销量、时长、年龄分级、仅中文字幕等高级筛选。
 
 ### 作品详情与文档
