@@ -39,8 +39,8 @@ flutter run -d windows
 # Android Debug APK
 flutter build apk --debug
 
-# Android Release APK
-flutter build apk --release
+# Android Release APK（推荐按 ABI 分架构拆包）
+flutter build apk --release --split-per-abi
 
 # Windows 桌面版（可选）
 flutter build windows --debug
@@ -48,15 +48,15 @@ flutter build windows --release
 ```
 
 产物默认位置：
-- Android：`build/app/outputs/flutter-apk/app-debug.apk` 或 `app-release.apk`
+- Android：`build/app/outputs/flutter-apk/app-debug.apk` 或分架构包 `app-{arm64-v8a,armeabi-v7a,x86_64}-release.apk`
 - Windows：`build/windows/x64/runner/Release/kikoe.exe`（Debug 在 `Debug/` 目录）
 
 ### 2.3 Release 签名与归档规则
 
 - **签名配置**：正式签名参数放在 `android/key.properties`（参考 `android/key.properties.example`），该文件与 keystore 均已加入 `.gitignore`，**严禁提交到仓库**。
-- **未配置签名时**：`flutter build apk --release` 会自动回退为 debug 签名，**仅限本地验证，禁止对外分发**。
+- **未配置签名时**：`flutter build apk --release --split-per-abi` 会自动回退为 debug 签名，**仅限本地验证，禁止对外分发**。
 - **禁止注入凭证**：构建命令不得通过 `--dart-define` 或代码硬编码注入任何个人 API Key、token 或服务器凭据。
-- **本地归档**：本地验证或发布归档包统一放入 `dist/kikoe-<version>+<build>.apk`（`dist/` 已 gitignore，不提交）。
+- **本地归档**：本地验证或发布归档包统一放入 `dist/kikoe-<version>+<build>-<abi>.apk`（`dist/` 已 gitignore，不提交）。
 
 ---
 

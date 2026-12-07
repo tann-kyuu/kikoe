@@ -162,7 +162,7 @@ jobs:
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Build release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --split-per-abi
 
       - name: Prepare release assets & notes
         env:
@@ -173,20 +173,29 @@ jobs:
           SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
           set -euo pipefail
-          APK=build/app/outputs/flutter-apk/app-release.apk
-          APK_NAME="kikoe-${FULL_VERSION}.apk"
+          ABIS=(arm64-v8a armeabi-v7a x86_64)
           mkdir -p build/release
-          cp "$APK" "build/release/${APK_NAME}"
-          (cd build/release && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
-          APK_SIZE="$(wc -c < "build/release/${APK_NAME}")"
-          APK_SHA256="$(awk '{print $1}' "build/release/${APK_NAME}.sha256")"
+          MANIFEST_FILE="build/release/assets-manifest.tsv"
+          : > "$MANIFEST_FILE"
 
-          python3 - "$VERSION" "$FULL_VERSION" "$BUILD_NUMBER" "$TAG_NAME" "$APK_NAME" "$APK_SIZE" "$APK_SHA256" "$SIGNED" "${{ github.sha }}" <<'PY'
+          for abi in "${ABIS[@]}"; do
+            APK="build/app/outputs/flutter-apk/app-${abi}-release.apk"
+            test -f "$APK" || { echo "Missing split APK: $APK"; exit 1; }
+            APK_NAME="kikoe-${FULL_VERSION}-${abi}.apk"
+            cp "$APK" "build/release/${APK_NAME}"
+            (cd build/release && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+            APK_SIZE="$(wc -c < "build/release/${APK_NAME}")"
+            APK_SHA256="$(awk '{print $1}' "build/release/${APK_NAME}.sha256")"
+            ls -lh "build/release/${APK_NAME}"
+            printf '%s\t%s\t%s\t%s\n' "$abi" "$APK_NAME" "$APK_SIZE" "$APK_SHA256" >> "$MANIFEST_FILE"
+          done
+
+          python3 - "$VERSION" "$FULL_VERSION" "$BUILD_NUMBER" "$TAG_NAME" "$MANIFEST_FILE" "$SIGNED" "${{ github.sha }}" <<'PY'
           import re
           import sys
           from pathlib import Path
 
-          ver, full_ver, build_num, tag, apk_name, apk_size, apk_sha256, signed, commit_sha = sys.argv[1:10]
+          ver, full_ver, build_num, tag, manifest_path, signed, commit_sha = sys.argv[1:8]
           changelog = Path('CHANGELOG.md').read_text(encoding='utf-8')
           header_re = re.compile(rf'^## \[{re.escape(ver)}\][^\n]*\n', re.MULTILINE)
           m = header_re.search(changelog)
@@ -202,6 +211,23 @@ jobs:
             else '⚠️ Debug 签名（仓库未配置正式签名密钥，仅供测试验证，请勿直接覆盖正式签名版本）'
           )
 
+          abi_notes = {
+            'arm64-v8a': '主流 64 位 Android 设备（推荐）',
+            'armeabi-v7a': '旧款 32 位 Android 设备',
+            'x86_64': 'Android 模拟器 / x86_64 设备',
+          }
+
+          rows = []
+          for line in Path(manifest_path).read_text(encoding='utf-8').splitlines():
+            if not line.strip():
+              continue
+            abi, apk_name, apk_size, apk_sha256 = line.split('\t')
+            size_mb = int(apk_size) / (1024 * 1024)
+            note = abi_notes.get(abi, abi)
+            rows.append(
+              f'| `{abi}` | {note} | `{apk_name}` | {size_mb:.2f} MiB ({int(apk_size):,} bytes) | `{apk_sha256}` |'
+            )
+
           lines = [
             f'## Kikoe {tag}',
             '',
@@ -214,18 +240,20 @@ jobs:
             '### 构建信息',
             f'- **版本**: `{full_ver}`（Tag `{tag}` · Build `{build_num}`）',
             f'- **Commit**: `{commit_sha}`',
-            f'- **产物**: `{apk_name}`（{int(apk_size):,} bytes）',
             f'- **签名**: {signing_note}',
-            f'- **SHA256**: `{apk_sha256}`',
+            '',
+            '### 分架构安装包说明',
+            '| ABI | 适用设备 | 文件名 | 大小 | SHA256 |',
+            '| --- | --- | --- | ---: | --- |',
+            *rows,
           ])
           Path('build/release/release-notes.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
           PY
 
-          ls -lh "build/release/${APK_NAME}"
           {
             echo "### Release ${FULL_VERSION} (${TAG_NAME})"
             echo '```'
-            cat "build/release/${APK_NAME}.sha256"
+            cat build/release/kikoe-"${FULL_VERSION}"-*.apk.sha256
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -234,8 +262,8 @@ jobs:
         with:
           name: kikoe-${{ steps.meta.outputs.full }}
           path: |
-            build/release/kikoe-${{ steps.meta.outputs.full }}.apk
-            build/release/kikoe-${{ steps.meta.outputs.full }}.apk.sha256
+            build/release/kikoe-${{ steps.meta.outputs.full }}-*.apk
+            build/release/kikoe-${{ steps.meta.outputs.full }}-*.apk.sha256
           retention-days: 14
 
       - name: Publish GitHub Release
@@ -243,15 +271,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ steps.meta.outputs.tag }}
-          APK_NAME: kikoe-${{ steps.meta.outputs.full }}.apk
+          FULL_VERSION: ${{ steps.meta.outputs.full }}
           PRERELEASE: ${{ steps.meta.outputs.prerelease }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
+          ASSETS=(
+            build/release/kikoe-"${FULL_VERSION}"-*.apk
+            build/release/kikoe-"${FULL_VERSION}"-*.apk.sha256
+          )
+          test "${#ASSETS[@]}" -gt 0 || { echo "No release assets found"; exit 1; }
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" \
-              "build/release/${APK_NAME}" \
-              "build/release/${APK_NAME}.sha256" \
-              --clobber
+            gh release upload "$TAG_NAME" "${ASSETS[@]}" --clobber
             gh release edit "$TAG_NAME" \
               --title "Kikoe ${TAG_NAME}" \
               --notes-file build/release/release-notes.md \
@@ -259,8 +290,7 @@ jobs:
           else
             args=(
               release create "$TAG_NAME"
-              "build/release/${APK_NAME}"
-              "build/release/${APK_NAME}.sha256"
+              "${ASSETS[@]}"
               --title "Kikoe ${TAG_NAME}"
               --notes-file build/release/release-notes.md
             )

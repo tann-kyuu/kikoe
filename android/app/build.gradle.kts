@@ -62,6 +62,13 @@ android {
             )
         }
     }
+
+    packaging {
+        jniLibs {
+            // 兜底剔除 sqlite3_flutter_libs 等依赖可能带入的 libsqlite3.so（Android 走系统 sqflite）。
+            excludes += "**/libsqlite3.so"
+        }
+    }
 }
 
 kotlin {

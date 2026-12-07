@@ -86,11 +86,14 @@
 
 ```bash
 flutter pub get
-flutter run                # Android 真机 / 模拟器
-flutter run -d windows     # Windows 桌面预览
+flutter run                                # Android 真机 / 模拟器
+flutter run -d windows                     # Windows 桌面预览
+flutter build apk --release --split-per-abi # 分架构 Release APK
 flutter analyze --no-fatal-infos
 flutter test
 ```
+
+> **安装包选择**：Release 产物按 CPU 架构拆分发布，主流 64 位 Android 手机请选择 `arm64-v8a`，旧款 32 位设备选择 `armeabi-v7a`，Android 模拟器 / x86_64 设备选择 `x86_64`。
 
 完整的开发环境要求、Release 签名打包、测试门禁、分支与提交规范以及 PR 清单，请阅读 **[构建与贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md)**。
 

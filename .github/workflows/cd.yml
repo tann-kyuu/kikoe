@@ -91,7 +91,7 @@ jobs:
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Build release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --split-per-abi
 
       - name: Record artifact metadata
         env:
@@ -99,16 +99,10 @@ jobs:
           SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
           set -euo pipefail
-          APK=build/app/outputs/flutter-apk/app-release.apk
-          APK_NAME="kikoe-${APK_VERSION}.apk"
+          ABIS=(arm64-v8a armeabi-v7a x86_64)
           mkdir -p build/artifacts
-          cp "$APK" "build/artifacts/${APK_NAME}"
-          (cd build/artifacts && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
-          APK_SIZE="$(wc -c < "build/artifacts/${APK_NAME}")"
-          ls -lh "build/artifacts/${APK_NAME}"
           {
-            echo "### CD build ${APK_VERSION}"
-            echo "- File: \`${APK_NAME}\` (${APK_SIZE} bytes)"
+            echo "### CD build ${APK_VERSION} (split-per-abi)"
             echo "- Commit: \`${{ github.sha }}\`"
             echo "- Trigger: \`${{ github.event_name }}\`"
             if [ "${SIGNED}" = "true" ]; then
@@ -116,16 +110,28 @@ jobs:
             else
               echo "- Signing: debug fallback (internal verification only)"
             fi
-            echo '```'
-            cat "build/artifacts/${APK_NAME}.sha256"
-            echo '```'
+            echo ""
+            echo "| ABI | File | Size (bytes) | SHA256 |"
+            echo "| --- | --- | ---: | --- |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+          for abi in "${ABIS[@]}"; do
+            APK="build/app/outputs/flutter-apk/app-${abi}-release.apk"
+            test -f "$APK" || { echo "Missing split APK: $APK"; exit 1; }
+            APK_NAME="kikoe-${APK_VERSION}-${abi}.apk"
+            cp "$APK" "build/artifacts/${APK_NAME}"
+            (cd build/artifacts && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+            APK_SIZE="$(wc -c < "build/artifacts/${APK_NAME}")"
+            APK_SHA256="$(awk '{print $1}' "build/artifacts/${APK_NAME}.sha256")"
+            ls -lh "build/artifacts/${APK_NAME}"
+            echo "| \`${abi}\` | \`${APK_NAME}\` | ${APK_SIZE} | \`${APK_SHA256}\` |" >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: kikoe-${{ steps.version.outputs.full }}-${{ steps.version.outputs.short_sha }}
           path: |
-            build/artifacts/kikoe-${{ steps.version.outputs.full }}.apk
-            build/artifacts/kikoe-${{ steps.version.outputs.full }}.apk.sha256
+            build/artifacts/kikoe-${{ steps.version.outputs.full }}-*.apk
+            build/artifacts/kikoe-${{ steps.version.outputs.full }}-*.apk.sha256
           retention-days: 14

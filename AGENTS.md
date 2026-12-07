@@ -17,10 +17,10 @@
 | 主要平台 | Android；Windows / Linux 桌面可运行预览（无音频输出） |
 | 技术栈 | Flutter 3.50.1 / Dart 3.14.0 / Material 3 / Provider / SQLite |
 | 默认服务器 | `https://api.asmr.one`（可自建 Kikoeru） |
-| 质量门禁 | `dart format --output=none --set-exit-if-changed lib test` 0 issue（241 文件）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **915 / 915 通过**（66 个测试文件；默认使用 `flutter_test` 内置字体，与 CI 环境一致，无需双跑）；Kotlin 源码未改动 |
-| 最近验证版本 | 本地归档最近包仍为 `dist/kikoe-0.1.0-alpha.12+12.apk`（旧包，gitignored）；`0.1.0+13` 已更新版本与 CD/Release 流水线（修复 JDK 21 构建问题），待合并至 `master` 并由 GitHub CD APK 构建成功后再打 `v0.1.0` Tag 发布 GitHub Release |
-| APK 校验 | 69,211,954 bytes · SHA256 `7D5F4FFCAA9C7954C64029CDC06AC1738FA4C90FB7DD0C5912533E030E51F395`（`alpha.12+12` 历史包；`0.1.0+13` 待 CD 构建验证） |
-| 文档更新时间 | 2026-12-06（整理 SemVer 全阶段与单调 `+BUILD` 版本号规范、推进版本至 `0.1.0+13`、修复 CD/Release 工作流 JDK 21 构建问题并接入 `v*` Tag 自动发布 GitHub Release，`flutter test` **915 / 915** 通过） |
+| 质量门禁 | `dart format --output=none --set-exit-if-changed lib test` 0 issue（242 文件）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **917 / 917 通过**（67 个测试文件；默认使用 `flutter_test` 内置字体，与 CI 环境一致，无需双跑）；Kotlin 源码未改动 |
+| 最近验证版本 | 本机已验证 `0.1.0+13` 分架构 Release APK 构建（`flutter build apk --release --split-per-abi`，debug 签名仅供本地校验，且已剔除冗余 `libsqlite3.so`）；本地归档历史旧包仍为 `dist/kikoe-0.1.0-alpha.12+12.apk`（gitignored） |
+| APK 校验 | `app-arm64-v8a-release.apk` **23,782,832 bytes（22.68 MiB）** · SHA256 `58D7F21A7230756C7C009BB4AD965CC057E82F60B5BCB0EDB0732C1A987994F1`；`app-armeabi-v7a-release.apk` **22,058,154 bytes（21.04 MiB）** · SHA256 `123B66EB697B1170DC8AFA01E1434C7C2E6EDD2C9F958F71F35AE5E3EBDD4F53`；`app-x86_64-release.apk` **25,231,243 bytes（24.06 MiB）** · SHA256 `3F3266E43E3193DF59632DB7F0599852006A2C3FEB01EA8B53639A4D545568A6`（2026-12-07 本地 debug 签名验证包） |
+| 文档更新时间 | 2026-12-07（Release 改用 `--split-per-abi` 分架构拆包并排除 Android 端冗余 `libsqlite3.so`，单包体积由 67.56 MiB 降至 21.04–24.06 MiB，`flutter test` **917 / 917** 通过） |
 
 ### 0.1 文档更新契约（强制）
 
@@ -83,9 +83,9 @@ flutter analyze          # 必须 0 issue
 flutter test             # 必须全绿
 flutter run              # Android 模拟器/真机
 flutter run -d windows   # 桌面 UI 预览（无音频）
-flutter build apk --release
-# 产物：build/app/outputs/flutter-apk/app-release.apk
-# 本地归档：dist/kikoe-<version>+<build>.apk（dist/ 已 gitignore）
+flutter build apk --release --split-per-abi
+# 产物：build/app/outputs/flutter-apk/app-{arm64-v8a,armeabi-v7a,x86_64}-release.apk
+# 本地归档：dist/kikoe-<version>+<build>-<abi>.apk（dist/ 已 gitignore）
 ```
 
 - Flutter **3.50.1** / Dart 3.14.0；Android compileSdk/targetSdk **36**、minSdk 24；JDK **21**（Gradle / AGP 9.3.x 运行要求，字节码目标 Java 17）。
@@ -219,7 +219,7 @@ main()
 - 设置单页分组：账号与服务器 / 外观 / 播放 / 歌词 / 翻译 / 下载 / ASR / 存储 / 关于（含「欢迎引导」重开入口）；卡片 + 图标标题 + 细分割线；无大面积灰字。「歌词」分组已移除无效的「歌词字号」滑块与预览框，保留「歌词居中」、「封面歌词切换动画」与「封面与歌词参数入口」。
 - 外观：主题模式 / 主题色采用**标题一行、选项下一行**；主题模式 ChoiceChip 可换行，主题色 Wrap 色点；支持「毛玻璃效果」开关（同步 `AppEffects.glassEnabledNotifier`）。
 - API Key 输入：普通单行文本（可粘贴），不得用密码框；登录密码仍密码框。
-- 版本：档案页脚 `v<version>`；关于页版本行 `v<version> (<build>)`；APK 命名 `kikoe-<version>+<build>.apk`；Git Tag `v<version>`。
+- 版本：档案页脚 `v<version>`；关于页版本行 `v<version> (<build>)`；APK 命名 `kikoe-<version>+<build>-<abi>.apk`；Git Tag `v<version>`。
 
 ---
 
@@ -390,7 +390,7 @@ main()
 
 - 版本号格式为 `MAJOR.MINOR.PATCH[-(alpha|beta|rc).N]+BUILD`（正式版不带后缀），其中 `+BUILD` 对应 Android `versionCode` 必须**全局严格单调递增**、禁止跨版本重置为 `1`；改版须同步 `pubspec.yaml`、`AppInfo.version` 与 `CHANGELOG.md`，由 `test/version_consistency_test.dart` 守卫；UI 展示 `v<version>`。
 - 日常开发变更记入 `CHANGELOG.md` 的 `## [Unreleased]`；发版时收口为 `## [<version>] - YYYY-MM-DD`，推送 `master` 待 `CI` 与 `CD APK` 构建绿灯后打 `v<version>` 附注 Tag（不含 `+BUILD`），触发 `.github/workflows/release.yml` 自动创建 GitHub Release。
-- 发布 APK 命名 `kikoe-<version>+<build>.apk`（配 `.sha256`），记录 SHA256/构建时间/Gradle 耗时。
+- 发布 APK 命名 `kikoe-<version>+<build>-<abi>.apk`（`arm64-v8a` / `armeabi-v7a` / `x86_64`，配 `.sha256`），记录 SHA256/构建时间/Gradle 耗时。
 - 未配置正式签名时 release 仅内部验证，禁止作为正式签名包对外分发。
 
 ### 8.6 变更纪律
@@ -633,6 +633,12 @@ main()
 - **修复 GitHub CD APK 构建并打通 Tag 自动 Release**：排查发现此前 `CD APK` 在 AGP `9.3.1` 升级后全部在 `:url_launcher_android:lintVitalAnalyzeRelease` 阶段因 `CommentDetector` 调用 JDK 21 API `List.removeLast()` 而崩溃（runner 仍为 JDK 17）；将 `.github/workflows/cd.yml` 与 `release.yml` 升级至 **JDK 21**，统一产物命名 `kikoe-<version>+<build>.apk` + `.sha256`，并改造 `release.yml` 支持推送 `v*` Git Tag 自动校验版本与 `CHANGELOG.md`、跑分析/测试、构建 APK、提取更新日志并创建/更新 GitHub Release（保留手动触发，本次不直接推送 tag）。
 - **文档全景同步**：全面重写 `docs/PROJECT_MANAGEMENT.md` 版本号与 Tag/Release 规范（修正旧示例中 `+BUILD` 重置为 `+1` 会导致 Android 无法覆盖安装的缺陷），同步更新 `AGENTS.md`、`CONTRIBUTING.md`、`docs/CONVENTIONS.md`、`docs/ROADMAP.md`、`docs/ARCHITECTURE.md`、`docs/DB_SCHEMA.md`、`README.md`、`docs/QA.md` 与 `android/app/proguard-rules.pro`。
 - **质量**：`dart format --output=none --set-exit-if-changed lib test` 0 变更（241 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **915 / 915 全绿**（66 文件）。
+
+### 2026-12-07 · Release 分架构拆包与 Android 冗余 `libsqlite3.so` 清理
+- **排除 Android 端冗余原生 SQLite 库**：Android 端 `AppDatabase` 使用系统自带 SQLite（`sqflite`），不走 `sqlite3_flutter_libs`；保留 `pubspec.yaml` 中的 `sqlite3_flutter_libs` 供 Windows / Linux / macOS 桌面端 FFI 使用，同时在 `android/build.gradle.kts` 排除 `eu.simonbinder:sqlite3-native-library` 传递依赖并在 `android/app/build.gradle.kts` 的 `packaging.jniLibs.excludes` 中排除 `**/libsqlite3.so`，每 ABI 减少 ~1.46 MiB（三架构共减少 ~4.39 MiB）。
+- **分架构 Release 构建与流水线改造**：`.github/workflows/cd.yml` 与 `.github/workflows/release.yml` 改为执行 `flutter build apk --release --split-per-abi`，按 `arm64-v8a`、`armeabi-v7a`、`x86_64` 分别归档 `kikoe-<version>+<build>-<abi>.apk` 与 `.sha256`，并在 GitHub Release 正文中生成分架构安装说明与校验表（`versionCode` 由 Flutter 自动叠加 `1000/2000/4000 + build`，单调递增不阻塞覆盖升级）。
+- **本地实测体积**：`app-arm64-v8a-release.apk` **22.68 MiB**（23,782,832 bytes）、`app-armeabi-v7a-release.apk` **21.04 MiB**（22,058,154 bytes）、`app-x86_64-release.apk` **24.06 MiB**（25,231,243 bytes），较原 70.84 MB（67.56 MiB）Fat APK 单包缩减 64%–69%，解包校验三个包内均不含 `libsqlite3.so`。
+- **质量与守卫**：新增 `test/android_release_config_test.dart`（2 用例）守卫 Gradle 排除规则与 CD/Release 工作流分架构配置；`dart format --output=none --set-exit-if-changed lib test` 0 变更（242 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **917 / 917 全绿**（67 文件）。
 
 ---
 

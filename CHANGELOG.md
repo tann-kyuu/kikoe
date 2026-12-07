@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+### Changed
+- **Release APK 按架构拆包发布**：`.github/workflows/cd.yml` 与 `.github/workflows/release.yml` 改用 `flutter build apk --release --split-per-abi`，按 `arm64-v8a`、`armeabi-v7a`、`x86_64` 分别输出 `kikoe-<version>+<build>-<abi>.apk` 与 `.sha256`，并在 Release 说明中附带分架构选包指引（单包体积由 67.56 MiB 降至 21.04–24.06 MiB）。
+
+### Removed
+- **排除 Android 端冗余 `libsqlite3.so`**：Android 运行时通过 `sqflite` 调用系统自带 SQLite，无需 `sqlite3_flutter_libs` 附带的原生库；在 `android/build.gradle.kts` 排除 `eu.simonbinder:sqlite3-native-library` 并在 `android/app/build.gradle.kts` 的 `packaging.jniLibs.excludes` 中剔除 `**/libsqlite3.so`（每个 ABI 减少约 1.46 MiB，同时保留桌面端 FFI 支持）。
+
+### Testing
+- 新增 `test/android_release_config_test.dart`（2 用例）守卫 Android `libsqlite3.so` 排除规则与 CD/Release 分架构构建配置；全量门禁：`dart format --output=none --set-exit-if-changed lib test` 0 变更（242 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **917 / 917** 通过（67 个测试文件）。
+
 ## [0.1.0] - 2026-12-06
 
 首个脱离 `-alpha` 预发布后缀的正式版本（`0.1.0+13`，构建号顺延自 `alpha.12+12` 保持严格递增），汇总并收口自 `0.1.0-alpha.12`（2026-11-24）以来的全部功能演进、缺陷修复、基础设施升级与版本号发布规范整理。

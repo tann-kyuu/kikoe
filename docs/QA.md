@@ -2,7 +2,7 @@
 
 > 项目：Kikoe（Kikoeru / ASMR One Flutter 客户端）
 > 环境：Flutter 3.50.1 · Dart 3.14.0 · Windows 10（主机）· Android 模拟器 1080×2400
-> 负责人：qa-verifier · 最后更新：2026-12-06（整理版本号与 Tag/Release 规范，推进版本至 `0.1.0+13`，修复 GitHub CD/Release 工作流 JDK 21 构建问题并同步全量文档；全量 **915 / 915**，测试文件 **66**）
+> 负责人：qa-verifier · 最后更新：2026-12-07（Release 改用 `--split-per-abi` 分架构拆包并排除 Android 端冗余 `libsqlite3.so`，单包体积降至 21.04–24.06 MiB；全量 **917 / 917**，测试文件 **67**）
 
 ## 1. 结论摘要
 
@@ -10,13 +10,13 @@
 | --- | --- |
 | 发布版本 | **`0.1.0`**（`0.1.0+13`，由 `pubspec.yaml` 与 `AppInfo.version` 统一声明） |
 | `flutter analyze --no-fatal-infos` | ✅ 0 error / 0 warning（Flutter 3.50+ 标记 `flutter/material.dart` 迁移提示为 info） |
-| `dart format` | ✅ `dart format --output=none --set-exit-if-changed lib test` 通过（241 文件，0 变更） |
-| `flutter test` | ✅ 全部通过（**915 / 915**；默认使用 `flutter_test` 内置字体与 CI 环境一致，免除本地双跑；2026-12-02 新增 11 用例至 893；2026-12-05 累计新增 17 用例至 910；2026-12-06 新增调参浮窗、锚点恢复、封面调参、横屏独立调参与横屏宽容边界等回归用例 +5，共 **915 / 915**；`version_consistency_test.dart` 已切换为全阶段 SemVer + `CHANGELOG.md` 守卫） |
+| `dart format` | ✅ `dart format --output=none --set-exit-if-changed lib test` 通过（242 文件，0 变更） |
+| `flutter test` | ✅ 全部通过（**917 / 917**；默认使用 `flutter_test` 内置字体与 CI 环境一致，免除本地双跑；2026-12-02 新增 11 用例至 893；2026-12-05 累计新增 17 用例至 910；2026-12-06 新增调试/通用调参浮窗、锚点恢复、封面调参、横屏独立调参与宽容边界等回归用例 +5 至 915；2026-12-07 新增 `android_release_config_test.dart` +2 用例，共 **917 / 917**；`version_consistency_test.dart` 已切换为全阶段 SemVer + `CHANGELOG.md` 守卫） |
 | Kotlin / Android 原生 | ✅ `:app:compileDebugKotlin` 编译通过（`MainActivity.kt` `kikoe/system_ui` 通道使用 `WindowInsetsControllerCompat` + 挖孔适配） |
-| 数据层 | ✅ JSON 文件存储 → SQLite schema v1（文档表 + 关系表 + DAO + `AppDatabase.hasUserData()` 老用户升级识别；新增 `audio_channel_preferences` scope） |
-| 测试文件 | **66 个测试文件 + 11 个 helper**（39 个单元/服务文件 + 27 个 Widget 文件，合计 **915** 用例） |
+| 数据层 | ✅ JSON 文件存储 → SQLite schema v1（文档表 + 关系表 + DAO + `AppDatabase.hasUserData()` 老用户升级识别；新增 `audio_channel_preferences` scope）；Android 端打包已排除冗余 `libsqlite3.so`（走系统 `sqflite`） |
+| 测试文件 | **67 个测试文件 + 11 个 helper**（40 个单元/服务文件 + 27 个 Widget 文件，合计 **917** 用例） |
 | 截图 | 📌 仅本地参考：`docs/screenshots/` 已在 `.gitignore`，不随仓库分发（见 §5） |
-| 构建产物 | 📌 最近本地归档旧包：`dist/kikoe-0.1.0-alpha.12+12.apk`（**69,211,954 bytes / 66.0 MB**，**2026-11-24 13:01:59** 构建，SHA256 `7D5F4FFCAA9C7954C64029CDC06AC1738FA4C90FB7DD0C5912533E030E51F395`）；当前已推进至 **`0.1.0+13`** 并修复 GitHub CD/Release 工作流 JDK 21 构建崩溃，待合并至 `master` 由 `CD APK` 构建验证后打 `v0.1.0` Tag 创建首个正式 GitHub Release |
+| 构建产物 | ✅ 本机已验证 `0.1.0+13` 分架构 Release APK（`flutter build apk --release --split-per-abi`，debug 签名仅供本地校验）：`arm64-v8a` **23,782,832 bytes（22.68 MiB）**、`armeabi-v7a` **22,058,154 bytes（21.04 MiB）**、`x86_64` **25,231,243 bytes（24.06 MiB）**，均已确认不含 `libsqlite3.so`（详见 §4）；历史本地归档旧包仍为 `dist/kikoe-0.1.0-alpha.12+12.apk` |
 | API Key / 凭证 | ✅ 仓库与 release 包不含任何个人凭证；构建未使用 `--dart-define` 注入 Key（用户自行在设置中配置） |
 | 文档同步 | ✅ `AGENTS.md` / `README.md` / `CHANGELOG.md` / `CONTRIBUTING.md` / `docs/QA.md` / `docs/ARCHITECTURE.md` / `docs/CONVENTIONS.md` / `docs/DB_SCHEMA.md` / `docs/PROJECT_MANAGEMENT.md` / `docs/ROADMAP.md` 已全面同步；每轮实时更新为硬性 DoD |
 | 已知问题 | 见 §6（预测式返回动画临时禁用及恢复条件；`0.1.0+13` 尚未在本机打包，待 GitHub CD 构建验证后打 `v0.1.0` Tag 发布）；Android 16 模拟器设备验收与 alpha.11 A/B 对照见 §1.22 / §4 |
@@ -375,9 +375,17 @@ AppShell 移出舞台（`_Theater.skipCount`）；页内跟手下滑由 `Animate
 | 规范与文档同步 | 全面更新 `docs/PROJECT_MANAGEMENT.md`（修复旧示例 `+BUILD` 重置为 `+1` 导致 Android 无法覆盖安装的缺陷，补充决策规则与 Tag/Release 流程）及 `AGENTS.md`、`CONTRIBUTING.md`、`docs/CONVENTIONS.md`、`docs/ROADMAP.md`、`docs/ARCHITECTURE.md`、`docs/DB_SCHEMA.md`、`README.md`、`docs/QA.md` | 本轮多文档核对一致 |
 | 门禁 | `dart format --output=none --set-exit-if-changed lib test`（241 文件 0 变更）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **915 / 915 全绿**（66 文件） | §3 / §4 |
 
+### 1.32 Release 分架构拆包与 Android 冗余原生库清理（2026-12-07）
+
+| 类别 | 验证内容 | 测试 / 证据 |
+| --- | --- | --- |
+| 排除冗余 `libsqlite3.so` | 实测旧 `app-release.apk`（70,837,167 bytes / 67.56 MiB）中 `lib/` 三架构未压缩原生库占 65.67 MiB（97.2%），其中 `sqlite3_flutter_libs` 带入的 `libsqlite3.so` 三架构共占 4.39 MiB 而 Android 端只走系统 `sqflite`。已在 `android/build.gradle.kts` 排除 `eu.simonbinder:sqlite3-native-library` 并在 `android/app/build.gradle.kts` 剔除 `**/libsqlite3.so`，同时保留 `pubspec.yaml` 中 `sqlite3_flutter_libs` 供桌面端 FFI 使用 | `flutter build apk --release --split-per-abi` 构建成功；ZIP 解包校验三架构 APK 均仅含 `libapp.so`、`libflutter.so` 与 `libdatastore_shared_counter.so`，无 `libsqlite3.so` |
+| 分架构 Release 打包 | `.github/workflows/cd.yml` 与 `release.yml` 切换为 `flutter build apk --release --split-per-abi`，按 `arm64-v8a` / `armeabi-v7a` / `x86_64` 输出 `kikoe-<version>+<build>-<abi>.apk` 与 `.sha256`，Release Notes 生成分架构选包表；`output-metadata.json` 校验 `versionCode` 为 `1013 / 2013 / 4013` | 本地构建 `arm64-v8a` **22.68 MiB** / `armeabi-v7a` **21.04 MiB** / `x86_64` **24.06 MiB**（见 §4） |
+| 守卫测试与门禁 | 新增 `test/android_release_config_test.dart`（2 用例）守卫 Gradle 排除规则与 CD/Release 分架构工作流配置；`dart format --output=none --set-exit-if-changed lib test`（242 文件 0 变更）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **917 / 917 全绿**（67 文件） | §2.1 / §3 / §4 |
+
 ## 2. 测试矩阵
 
-### 2.1 单元 / 服务 / 翻译 / 主题测试（39 个文件）
+### 2.1 单元 / 服务 / 翻译 / 主题测试（40 个文件）
 
 | 文件 | 用例数 | 覆盖内容 |
 | --- | --- | --- |
@@ -416,6 +424,7 @@ AppShell 移出舞台（`_Theater.skipCount`）；页内跟手下滑由 `Animate
 | `asr_task_store_test.dart` | 5 | **新增**：ASR 任务持久化 round-trip、恢复、清理 |
 | `asr_translation_test.dart` | 8 | **新增**：ASR 后手动翻译（译文 LRC/SRT/meta 写入、running/done/failed、无自动翻译） |
 | `theme_test.dart` | 7 | **淡粉主题与播放配色守卫**：默认种子色 `#F8BBD0` 且浅色 `primary`/`primaryContainer` 对比度达标、默认主题表面层次带粉色倾向、用户自选主题色不套用淡粉表面、品牌填充对比度 > 7:1、FilledButton / 底部导航 / 分段胶囊使用品牌淡粉；**新增 `PlayerColors` 浅/深模式背景渐变/控件/更多菜单/毛玻璃弹层对比度 `>= 4.5`** |
+| `android_release_config_test.dart` | 2 | **新增（Release 打包配置守卫）**：`android/build.gradle.kts` 排除 `eu.simonbinder:sqlite3-native-library`、`android/app/build.gradle.kts` 剔除 `**/libsqlite3.so`；`cd.yml` 与 `release.yml` 均使用 `--split-per-abi` 并覆盖 `arm64-v8a` / `armeabi-v7a` / `x86_64` |
 
 ### 2.2 Widget 测试（27 个文件）
 
@@ -465,30 +474,31 @@ AppShell 移出舞台（`_Theater.skipCount`）；页内跟手下滑由 `Animate
 
 ```text
 $ dart format --output=none --set-exit-if-changed lib test
-Formatted 241 files (0 changed)
+Formatted 242 files (0 changed)
 
 $ flutter analyze --no-fatal-infos
 0 error / 0 warning (Flutter 3.50.1)
 
 $ flutter test
-All tests passed!   (915 / 915)
+All tests passed!   (917 / 917)
 ```
 
 | 统计项 | 数值 |
 | --- | --- |
-| 测试文件 | 66（单元/服务/主题 39 文件；widget 27 文件） |
-| 用例总数 | **915** |
+| 测试文件 | 67（单元/服务/主题 40 文件；widget 27 文件） |
+| 用例总数 | **917** |
 | 通过率 | **100%**（`flutter_test` 默认内置字体，与 CI 一致，0 失败 / 0 跳过） |
 
-> 说明：`test/helpers/` 为测试基础设施，不含用例；2026-12-01 精简并合并为 65 文件 / 882 用例后，2026-12-02 新增 11 用例（893），2026-12-05 累计新增 17 用例至 910（66 文件），2026-12-06 新增调试/通用调参浮窗、锚点恢复、封面调参、横屏独立调参与宽容边界等回归用例 +5，共 **66 文件 / 915 用例**。
+> 说明：`test/helpers/` 为测试基础设施，不含用例；2026-12-01 精简并合并为 65 文件 / 882 用例后，2026-12-02 新增 11 用例（893），2026-12-05 累计新增 17 用例至 910（66 文件），2026-12-06 新增调试/通用调参浮窗、锚点恢复、封面调参、横屏独立调参与宽容边界等回归用例 +5（915），2026-12-07 新增 `android_release_config_test.dart` +2 用例，共 **67 文件 / 917 用例**。
 
 ## 4. 构建与运行验证
 
 | 项目 | 命令 | 结果 |
 | --- | --- | --- |
 | 静态分析 | `flutter analyze --no-fatal-infos` | ✅ 0 error / 0 warning |
-| 全量测试 | `flutter test` | ✅ **915 / 915**（66 个测试文件） |
+| 全量测试 | `flutter test` | ✅ **917 / 917**（67 个测试文件） |
 | Android Kotlin 编译 | `.\android\gradlew.bat -p android :app:compileDebugKotlin` | ✅ BUILD SUCCESSFUL |
+| Android Release 分架构 APK（`0.1.0+13` 去冗余库验证） | `flutter build apk --release --split-per-abi`（**未带任何 `--dart-define`**，Gradle **145.2s**，**2026-12-07 13:19:57**） | ✅ 剔除 `libsqlite3.so` 并按架构拆包：① `app-arm64-v8a-release.apk`（**23,782,832 bytes / 22.68 MiB**，`versionCode 2013`，SHA256 `58D7F21A7230756C7C009BB4AD965CC057E82F60B5BCB0EDB0732C1A987994F1`）；② `app-armeabi-v7a-release.apk`（**22,058,154 bytes / 21.04 MiB**，`versionCode 1013`，SHA256 `123B66EB697B1170DC8AFA01E1434C7C2E6EDD2C9F958F71F35AE5E3EBDD4F53`）；③ `app-x86_64-release.apk`（**25,231,243 bytes / 24.06 MiB**，`versionCode 4013`，SHA256 `3F3266E43E3193DF59632DB7F0599852006A2C3FEB01EA8B53639A4D545568A6`）；R8/shrink 开启；本机无 `android/key.properties` 为 debug 签名（仅本地验证）；较原 Fat APK（67.56 MiB）单包缩减 64%–69% |
 | Android Release APK（工具链升级验证） | `flutter build apk --release`（Flutter 3.50.1 / Gradle 9.5.0 / AGP 9.3.1 / KGP 2.4.20） | ✅ `build/app/outputs/flutter-apk/app-release.apk`（**70,837,167 bytes / 67.6 MB**，**2026-11-25** 构建，Gradle 182.8s，SHA256 `0A82576BA6E3383F5CFD44981FB2716A9173D417C874A35257EDE2E47EC131D6`）；R8/shrink 开启；本机无 `android/key.properties`，为 debug 签名（仅本地验证） |
 | Android Release APK（第二十三轮） | `flutter build apk --release`（**未带任何 `--dart-define`**） | ✅ `build/app/outputs/flutter-apk/app-release.apk`（**67,391,278 bytes / 64.27 MB**，**2026-11-04 20:26:42** 构建，Gradle 127.1s，SHA256 `E3ED90FE203807A5483DA0D50264CD0F05DE4020589750D22C998D8B0AD417DA`）；归档 `dist/kikoe-0.1.0-alpha.10+10.apk`；R8/shrink 开启；本机无 `android/key.properties`，仍为 debug 签名（仅本地验证） |
 | Android Release APK（第二十二轮） | `flutter build apk --release`（**未带任何 `--dart-define`**） | ✅ `build/app/outputs/flutter-apk/app-release.apk`（**67,391,278 bytes / 64.27 MB**，**2026-11-04 20:18:39** 构建，Gradle 116.2s，SHA256 `9B805DA0C49774E074172B29CCDE206784E989AF56AB9B696C71D963AE761CB7`）；归档 `dist/kikoe-0.1.0-alpha.9+9.apk`；R8/shrink 开启；本机无 `android/key.properties`，仍为 debug 签名（仅本地验证） |
@@ -676,10 +686,10 @@ ASR 验收截图（本地、gitignored，不提交）：`v1_02/…`、`v1_11_lyr
 ```bash
 flutter pub get
 flutter analyze --no-fatal-infos  # 0 error / 0 warning
-flutter test                      # 909 / 909 全绿
+flutter test                      # 917 / 917 全绿
 flutter run -d windows   # 桌面预览（无音频）
 flutter run              # Android 真机 / 模拟器
-flutter build apk --release  # 发布包（不要注入任何 API Key）
+flutter build apk --release --split-per-abi  # 分架构发布包（不要注入任何 API Key）
 ```
 
 ### 7.1 Android 返回键 / 预测式返回复验（模拟器）

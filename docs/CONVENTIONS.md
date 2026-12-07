@@ -209,7 +209,7 @@
 - **版本号**：严格按 `docs/PROJECT_MANAGEMENT.md` 的 `MAJOR.MINOR.PATCH[-(alpha|beta|rc).N]+BUILD`
   （`+BUILD` 全局严格单调递增）同步 `pubspec.yaml`、`AppInfo.version` 与 `CHANGELOG.md`；
   档案页脚等 UI 使用标准短版本 `v<version>`（设置关于页附带 `(<build>)`），
-  发布包使用 `kikoe-<version>+<build>.apk`，Git Tag 使用 `v<version>`。
+  发布包使用 `kikoe-<version>+<build>-<abi>.apk`（`--split-per-abi` 拆分 `arm64-v8a` / `armeabi-v7a` / `x86_64`），Git Tag 使用 `v<version>`。
 
 ## 6. 测试
 

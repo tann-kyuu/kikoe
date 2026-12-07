@@ -4,7 +4,9 @@
 > 新任务必须注明验收标准；完成时更新本文件、`AGENTS.md`、`CHANGELOG.md` 与
 > `docs/QA.md`（每轮实时更新，不能后补）。
 
-## 当前版本状态（2026-12-06 · 0.1.0+13）
+## 当前版本状态（2026-12-07 · 0.1.0+13）
+
+- [x] **Release 分架构拆包与 Android 冗余原生库清理**：`.github/workflows/cd.yml` 与 `release.yml` 改用 `flutter build apk --release --split-per-abi` 按 `arm64-v8a`、`armeabi-v7a`、`x86_64` 拆包发布；Android Gradle 排除 `sqlite3_flutter_libs` 传递的 `libsqlite3.so`（仅保留桌面端 FFI 使用），单包体积由 67.56 MiB 降至 **21.04–24.06 MiB**；新增 `test/android_release_config_test.dart` 守卫配置（当前 **67 文件 / 917 用例全绿**，见 `QA.md`）。
 
 - [x] **版本号规范整理与发布自动化**：结束自 2026-11-24 `0.1.0-alpha.12+12` 以来的版本号停滞，按 SemVer 全阶段规范推进至正式分发版本 `0.1.0+13`（`+BUILD` 全局严格单调递增、`version_consistency_test.dart` 解除 `0.1.0/Alpha` 硬编码锁定并加入 `CHANGELOG.md` 守卫）；修复 GitHub Actions `cd.yml` / `release.yml` 因 JDK 17 与 AGP 9.3.1 Lint 不兼容导致的构建失败（升级为 JDK 21），并完善 `v*` Tag 自动校验、测试、构建 APK 与创建 GitHub Release 流程；当前 **66 文件 / 915 用例全绿**（见 `QA.md`）。
 - [x] **歌词新默认值、滚动边界修复与四作用域播放调参工作台**：抽离 `LyricStyleParams` / `LyricRenderParams` 至 `lib/state/lyric_render_params.dart`，开放「设置 → 歌词 → 封面与歌词参数入口」（持久化差分 JSON）控制竖屏歌词 / 封面页 / 横屏布局 / 横屏独立歌词四作用域实时调参；修复自由滚动零高度时间戳叠层、整句级边界缩小淡化与锚点精准收敛，并补充横屏宽容边界判定。

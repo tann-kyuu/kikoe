@@ -169,9 +169,9 @@ LRC/SRT/meta/raw）。上传来源由 `AsrUploadSourceResolver` 决定：
 
 | 平台 | 状态 | 说明 |
 | --- | --- | --- |
-| Android | 主要目标 | audio_service 前台服务、通知栏、下载 |
+| Android | 主要目标 | audio_service 前台服务、通知栏、下载；使用系统 SQLite（`sqflite`），Gradle 构建排除 `sqlite3_flutter_libs` 原生 `libsqlite3.so`，Release 采用 `--split-per-abi` 分架构打包 |
 | iOS | 工程完整、未真机验证 | 后台音频 + ATS 局部放行 + 本地网络说明 |
-| Windows/Linux | UI 预览 | 无音频；桌面使用 `sqflite_common_ffi` |
+| Windows/Linux | UI 预览 | 无音频；桌面使用 `sqflite_common_ffi` + `sqlite3_flutter_libs` |
 
 ## 9. 测试策略
 

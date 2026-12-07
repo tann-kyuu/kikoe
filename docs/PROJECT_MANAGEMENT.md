@@ -53,7 +53,7 @@
 
 1. `dart format --output=none --set-exit-if-changed lib test` → **0 变更**
 2. `flutter analyze --no-fatal-infos` → **0 error / 0 warning**（Flutter 3.50+ 迁移提示为 info）
-3. `flutter test` → **全部通过**（当前 **915 / 915** 用例，66 个测试文件）
+3. `flutter test` → **全部通过**（当前 **917 / 917** 用例，67 个测试文件）
 4. 新增/修改持久化 → 有迁移说明与测试
 5. 用户可见变化 → `CHANGELOG.md` 已更新
 6. 无新增密钥/token；日志不含敏感信息
@@ -83,8 +83,9 @@ git tag -a v0.1.0 -m "Release v0.1.0 (build 13)"
 git push origin v0.1.0
 ```
 
-发布包命名：`kikoe-<version>+<build>.apk`（例如 `kikoe-0.1.0+13.apk`）及配套校验文件 `kikoe-<version>+<build>.apk.sha256`。
-本地可归档至 `dist/`（已 gitignore）；发布说明由流水线自动从 `CHANGELOG.md` 对应章节提取并附加构建指纹与签名状态。
+发布包命名：`kikoe-<version>+<build>-<abi>.apk`（例如 `kikoe-0.1.0+13-arm64-v8a.apk`、`kikoe-0.1.0+13-armeabi-v7a.apk`、`kikoe-0.1.0+13-x86_64.apk`）及配套校验文件 `kikoe-<version>+<build>-<abi>.apk.sha256`。
+使用 `--split-per-abi` 时，Flutter 会按 ABI 自动叠加 `versionCode` 偏移（`armeabi-v7a: 1000+build`、`arm64-v8a: 2000+build`、`x86_64: 4000+build`），保证可平滑覆盖升级旧包。
+本地可归档至 `dist/`（已 gitignore）；发布说明由流水线自动从 `CHANGELOG.md` 对应章节提取并附加分架构选包表、构建指纹与签名状态。
 
 ### 签名
 
@@ -104,14 +105,14 @@ git push origin v0.1.0
 1. 使用 **JDK 21**（AGP 9.3.x 运行要求）+ **Flutter 3.50.1**；
 2. 校验 `pubspec.yaml` 符合 SemVer + 单调 `+BUILD` 规范、与 `AppInfo.version` 一致、若为 Tag 推送则与 `v<version>` 一致，且 `CHANGELOG.md` 存在 `## [<version>] - YYYY-MM-DD` 条目；
 3. 执行 `flutter analyze --no-fatal-infos` 与 `flutter test --reporter github`；
-4. 按可选 secrets 配置签名后执行 `flutter build apk --release`，生成 `kikoe-<version>+<build>.apk` 与 `.sha256`，上传 14 天保留期 Artifact；
-5. 自动从 `CHANGELOG.md` 提取该版本更新日志，在推送 Tag（或手动开启 `create_release`）时自动创建/更新 **GitHub Release**（版本号含 `-alpha` / `-beta` / `-rc` 时自动标记 Pre-release；未配置签名 secrets 时在发布说明中明确标注 Debug 签名警告）。
+4. 按可选 secrets 配置签名后执行 `flutter build apk --release --split-per-abi`，生成 `kikoe-<version>+<build>-<abi>.apk`（`arm64-v8a` / `armeabi-v7a` / `x86_64`）与对应 `.sha256`，上传 14 天保留期 Artifact；
+5. 自动从 `CHANGELOG.md` 提取该版本更新日志，在推送 Tag（或手动开启 `create_release`）时自动创建/更新 **GitHub Release**（附加全部分架构 APK 与 `.sha256` 并在说明中生成选包校验表；版本号含 `-alpha` / `-beta` / `-rc` 时自动标记 Pre-release；未配置签名 secrets 时明确标注 Debug 签名警告）。
 
 ### GitHub Actions 自动 CD（`cd.yml`）
 
 `.github/workflows/cd.yml`：推送到 `master`（忽略 `**.md` 与 `docs/**`）或手动触发时，
 自动装配 **JDK 21** + **Flutter 3.50.1**，校验版本单一来源与 SemVer 格式、执行 `flutter analyze --no-fatal-infos`，按可选
-secrets 配置签名后 `flutter build apk --release`，并把 `kikoe-<version>+<build>.apk` 与 `.sha256` 上传为 artifact
+secrets 配置签名后执行 `flutter build apk --release --split-per-abi`，并把全部分架构 `kikoe-<version>+<build>-<abi>.apk` 与 `.sha256` 上传为 artifact
 （保留 14 天，artifact 名称 `kikoe-<version>+<build>-<short_sha>`）。测试门禁仍由 `ci.yml` 负责；未配置
 签名 secrets 时为 debug 签名，仅限内部验证。
 
