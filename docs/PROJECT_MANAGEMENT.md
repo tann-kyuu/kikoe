@@ -24,8 +24,8 @@
 
 ### 何时推进版本号
 
-- **日常开发阶段**：提交代码时将变更记录在 `CHANGELOG.md` 的 `## [Unreleased]` 下，不每次 commit 都改版本号；`CD APK` 会自动构建可预览 APK。
-- **准备发布阶段**：需要对外分发或阶段性收口时，推进版本号并收口 `[Unreleased]` 到 `## [<version>] - YYYY-MM-DD`，推送 `master` 验证 `CI` 与 `CD APK` 全部绿灯构建成功后，打 Git Tag 触发自动 Release。
+- **日常开发阶段**：提交代码时将变更记录在 `CHANGELOG.md` 的 `## [Unreleased]` 下，不每次 commit 都改版本号；`CD APK` 会自动执行格式检查、静态分析、全量测试并构建可预览 APK。
+- **准备发布阶段**：需要对外分发或阶段性收口时，推进版本号并收口 `[Unreleased]` 到 `## [<version>] - YYYY-MM-DD`，推送 `master` 验证 `CD APK`（测试 + 构建）绿灯成功后，打 Git Tag 触发自动 Release。
 
 ### 版本推进示例
 
@@ -75,7 +75,7 @@ dart format --output=none --set-exit-if-changed lib test
 flutter analyze --no-fatal-infos
 flutter test
 
-# 2) 推送 master，等待 GitHub Actions 的 CI 与 CD APK 全部通过
+# 2) 推送 master，等待 GitHub Actions 的 CD APK（测试 + 构建）通过
 git push origin master
 
 # 3) 打附注 Tag（格式 v<version>，不含 +BUILD）并推送触发 Release APK 流水线
@@ -90,7 +90,7 @@ git push origin v0.1.0
 ### 签名
 
 - 正式签名材料放在 `android/key.properties`（模板见 `android/key.properties.example`），
-  与 keystore 一起放在仓库外；CI 通过 secrets（`ANDROID_KEYSTORE_BASE64`、`ANDROID_STORE_PASSWORD`、`ANDROID_KEY_PASSWORD`、`ANDROID_KEY_ALIAS`）注入。
+  与 keystore 一起放在仓库外；GitHub Actions 通过 secrets（`ANDROID_KEYSTORE_BASE64`、`ANDROID_STORE_PASSWORD`、`ANDROID_KEY_PASSWORD`、`ANDROID_KEY_ALIAS`）注入。
 - 未提供 `key.properties` / secrets 时构建会退回 debug 签名，**只允许内部验证**，禁止作为正式签名包对外分发（不可与正式签名包覆盖安装）。
 - 更换签名密钥会导致无法覆盖安装，正式发布前必须固定并备份。
 
@@ -111,9 +111,9 @@ git push origin v0.1.0
 ### GitHub Actions 自动 CD（`cd.yml`）
 
 `.github/workflows/cd.yml`：推送到 `master`（忽略 `**.md` 与 `docs/**`）或手动触发时，
-自动装配 **JDK 21** + **Flutter 3.50.1**，校验版本单一来源与 SemVer 格式、执行 `flutter analyze --no-fatal-infos`，按可选
-secrets 配置签名后执行 `flutter build apk --release --split-per-abi`，并把全部分架构 `kikoe-<version>+<build>-<abi>.apk` 与 `.sha256` 上传为 artifact
-（保留 14 天，artifact 名称 `kikoe-<version>+<build>-<short_sha>`）。测试门禁仍由 `ci.yml` 负责；未配置
+自动装配 **JDK 21** + **Flutter 3.50.1**，校验版本单一来源与 SemVer 格式后依次执行格式检查（advisory）、`flutter analyze --no-fatal-infos`、`flutter test --reporter github`；全部通过后才按可选
+secrets 配置签名并执行 `flutter build apk --release --split-per-abi`，把全部分架构 `kikoe-<version>+<build>-<abi>.apk` 与 `.sha256` 上传为 artifact
+（保留 14 天，artifact 名称 `kikoe-<version>+<build>-<short_sha>`）。测试失败即停止，不会产出新构建。独立 CI 工作流（`ci.yml`）已移除，PR 不再自动运行检查；质量门禁由 CD APK 与 Tag `v*` 的 Release APK 承担；未配置
 签名 secrets 时为 debug 签名，仅限内部验证。
 
 ## 5. QA 与缺陷分级

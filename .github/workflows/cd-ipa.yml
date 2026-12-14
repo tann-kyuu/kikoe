@@ -1,0 +1,95 @@
+name: CD IPA
+
+# 自动 CD（iOS，未签名）：推送到 master（跳过纯文档改动）或手动触发时，
+# 在 macOS runner 上用 Flutter 构建 Release 模式的 Runner.app，
+# 按 Payload/Runner.app 结构打包为未签名 IPA 并上传 artifact（保留 14 天）。
+# 当前仓库没有 Apple 证书/描述文件，因此不做签名、不创建 GitHub Release；
+# 未签名 IPA 只能用于产物验证，或由本机/第三方工具重签后再安装。
+# 首次在 macOS runner 上构建时，Flutter 3.50.1 会自动把 iOS 工程迁移到
+# iOS 15 部署目标并接入 SwiftPM 插件集成（只在 runner 上，不回写仓库）。
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+concurrency:
+  group: cd-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Verify version single source
+        id: version
+        run: |
+          set -euo pipefail
+          full_version="$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')"
+          semver_build_re='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?\+[1-9][0-9]*$'
+          if ! [[ "$full_version" =~ $semver_build_re ]]; then
+            echo "pubspec version '${full_version}' does not match MAJOR.MINOR.PATCH[-(alpha|beta|rc).N]+BUILD"
+            exit 1
+          fi
+          version="${full_version%%+*}"
+          app_version="$(grep -E "static const String version = '" lib/core/constants.dart | sed -E "s/.*'(.*)'.*/\1/" | tr -d '\r')"
+          test "$app_version" = "$version" \
+            || { echo "AppInfo.version (${app_version}) does not match ${version}"; exit 1; }
+          echo "full=${full_version}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Version ${full_version} verified for iOS"
+
+      - name: Build iOS app (unsigned)
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        env:
+          FULL_VERSION: ${{ steps.version.outputs.full }}
+        run: |
+          set -euo pipefail
+          export COPYFILE_DISABLE=1
+          APP="build/ios/iphoneos/Runner.app"
+          test -d "$APP" || { echo "Missing $APP"; exit 1; }
+          rm -rf Payload build/ios/ipa
+          mkdir -p Payload build/ios/ipa
+          cp -R "$APP" Payload/Runner.app
+          IPA_NAME="kikoe-${FULL_VERSION}-unsigned.ipa"
+          zip -qry "build/ios/ipa/${IPA_NAME}" Payload
+          (cd build/ios/ipa && shasum -a 256 "${IPA_NAME}" > "${IPA_NAME}.sha256")
+          unzip -l "build/ios/ipa/${IPA_NAME}" | grep -q 'Payload/Runner.app/Info.plist' \
+            || { echo 'Packaged IPA does not contain Payload/Runner.app/Info.plist'; exit 1; }
+          ls -lh "build/ios/ipa/${IPA_NAME}"
+          echo "### CD IPA ${FULL_VERSION}（未签名）" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat "build/ios/ipa/${IPA_NAME}.sha256" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: kikoe-${{ steps.version.outputs.full }}-ipa-unsigned
+          path: |
+            build/ios/ipa/kikoe-${{ steps.version.outputs.full }}-unsigned.ipa
+            build/ios/ipa/kikoe-${{ steps.version.outputs.full }}-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 14

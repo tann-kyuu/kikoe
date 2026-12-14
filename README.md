@@ -95,6 +95,8 @@ flutter test
 
 > **安装包选择**：Release 产物按 CPU 架构拆分发布，主流 64 位 Android 手机请选择 `arm64-v8a`，旧款 32 位设备选择 `armeabi-v7a`，Android 模拟器 / x86_64 设备选择 `x86_64`。
 
+质量门禁已合并进 `CD APK`：推送 `master`（或手动触发）会依次执行格式检查（advisory）、静态分析、全量测试，全部通过后才构建分架构 Release APK 并上传 artifact；独立 CI 工作流已移除，PR 不再自动运行检查。
+
 完整的开发环境要求、Release 签名打包、测试门禁、分支与提交规范以及 PR 清单，请阅读 **[构建与贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md)**。
 
 ---

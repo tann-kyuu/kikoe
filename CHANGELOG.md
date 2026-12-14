@@ -9,11 +9,13 @@
 ### Changed
 - **Release APK 按架构拆包发布**：`.github/workflows/cd.yml` 与 `.github/workflows/release.yml` 改用 `flutter build apk --release --split-per-abi`，按 `arm64-v8a`、`armeabi-v7a`、`x86_64` 分别输出 `kikoe-<version>+<build>-<abi>.apk` 与 `.sha256`，并在 Release 说明中附带分架构选包指引（单包体积由 67.56 MiB 降至 21.04–24.06 MiB）。
 
+- **独立 CI 工作流合并进 CD APK**：删除 `.github/workflows/ci.yml`；推送 `master` 或手动触发 `CD APK` 时依次执行版本校验、格式检查（advisory）、`flutter analyze --no-fatal-infos`、`flutter test --reporter github`，全部通过后才配置签名并构建分架构 Release APK、上传 artifact；测试失败不会继续构建。PR 不再自动运行检查，质量门禁由 CD APK 与 Tag `v*` 的 Release APK 承担。
+
 ### Removed
 - **排除 Android 端冗余 `libsqlite3.so`**：Android 运行时通过 `sqflite` 调用系统自带 SQLite，无需 `sqlite3_flutter_libs` 附带的原生库；在 `android/build.gradle.kts` 排除 `eu.simonbinder:sqlite3-native-library` 并在 `android/app/build.gradle.kts` 的 `packaging.jniLibs.excludes` 中剔除 `**/libsqlite3.so`（每个 ABI 减少约 1.46 MiB，同时保留桌面端 FFI 支持）。
 
 ### Testing
-- 新增 `test/android_release_config_test.dart`（2 用例）守卫 Android `libsqlite3.so` 排除规则与 CD/Release 分架构构建配置；全量门禁：`dart format --output=none --set-exit-if-changed lib test` 0 变更（242 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **917 / 917** 通过（67 个测试文件）。
+- 新增 `test/android_release_config_test.dart`（3 用例）守卫 Android `libsqlite3.so` 排除规则、CD/Release 分架构构建配置，以及 `ci.yml` 已移除且 CD 按 format → analyze → test → build 顺序执行；全量门禁：`dart format --output=none --set-exit-if-changed lib test` 0 变更（242 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **918 / 918** 通过（67 个测试文件）。
 
 ## [0.1.0] - 2026-12-06
 

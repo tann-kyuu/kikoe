@@ -17,10 +17,10 @@
 | 主要平台 | Android；Windows / Linux 桌面可运行预览（无音频输出） |
 | 技术栈 | Flutter 3.50.1 / Dart 3.14.0 / Material 3 / Provider / SQLite |
 | 默认服务器 | `https://api.asmr.one`（可自建 Kikoeru） |
-| 质量门禁 | `dart format --output=none --set-exit-if-changed lib test` 0 issue（242 文件）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **917 / 917 通过**（67 个测试文件；默认使用 `flutter_test` 内置字体，与 CI 环境一致，无需双跑）；Kotlin 源码未改动 |
+| 质量门禁 | `dart format --output=none --set-exit-if-changed lib test` 0 issue（242 文件）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **918 / 918 通过**（67 个测试文件；默认使用 `flutter_test` 内置字体，与 GitHub Actions 环境一致，无需双跑）；Kotlin 源码未改动 |
 | 最近验证版本 | 本机已验证 `0.1.0+13` 分架构 Release APK 构建（`flutter build apk --release --split-per-abi`，debug 签名仅供本地校验，且已剔除冗余 `libsqlite3.so`）；本地归档历史旧包仍为 `dist/kikoe-0.1.0-alpha.12+12.apk`（gitignored） |
 | APK 校验 | `app-arm64-v8a-release.apk` **23,782,832 bytes（22.68 MiB）** · SHA256 `58D7F21A7230756C7C009BB4AD965CC057E82F60B5BCB0EDB0732C1A987994F1`；`app-armeabi-v7a-release.apk` **22,058,154 bytes（21.04 MiB）** · SHA256 `123B66EB697B1170DC8AFA01E1434C7C2E6EDD2C9F958F71F35AE5E3EBDD4F53`；`app-x86_64-release.apk` **25,231,243 bytes（24.06 MiB）** · SHA256 `3F3266E43E3193DF59632DB7F0599852006A2C3FEB01EA8B53639A4D545568A6`（2026-12-07 本地 debug 签名验证包） |
-| 文档更新时间 | 2026-12-07（Release 改用 `--split-per-abi` 分架构拆包并排除 Android 端冗余 `libsqlite3.so`，单包体积由 67.56 MiB 降至 21.04–24.06 MiB，`flutter test` **917 / 917** 通过） |
+| 文档更新时间 | 2026-12-14（独立 CI 工作流合并进 CD APK：推送 master 后先跑格式检查（advisory）、静态分析与全量测试，通过才构建分架构 APK；`flutter test` **918 / 918** 通过） |
 
 ### 0.1 文档更新契约（强制）
 
@@ -380,7 +380,7 @@ main()
 - 所有新增行为必须有测试；单元测试不联网，widget 测试用 `TestHarness`。
 - widget 测试禁止真实数据库/网络 I/O；用 fake / `tester.runAsync`。
 - 修 bug 先加回归测试；布局修复补窄屏/大字体场景。
-- **测试不得依赖宿主机字体度量**：`loadTestFonts()` 默认使用 `flutter_test` 内置字体，与 CI（ubuntu-latest）环境完全一致，本地与 CI 只需单次 `flutter test`（截图排查等场景可显式设置 `KIKOE_TEST_LOAD_FONTS=1` 或 `KIKOE_TEST_FONT=<path>`）；布局断言用相对度量或加宽行面，不要按某字体的绝对像素校准。
+- **测试不得依赖宿主机字体度量**：`loadTestFonts()` 默认使用 `flutter_test` 内置字体，与 CD（ubuntu-latest）环境完全一致，本地与 GitHub Actions 只需单次 `flutter test`（截图排查等场景可显式设置 `KIKOE_TEST_LOAD_FONTS=1` 或 `KIKOE_TEST_FONT=<path>`）；布局断言用相对度量或加宽行面，不要按某字体的绝对像素校准。
 - 滚动到面板内控件时，给面板滚动容器加 `ValueKey` 并用 `find.descendant`
   定位它自己的 `Scrollable`；禁止 `find.byType(Scrollable).first/last` 猜顺序。
 - 全量门禁：`flutter analyze` 0 issue；`flutter test` 全绿。
@@ -389,7 +389,8 @@ main()
 ### 8.5 版本/发布
 
 - 版本号格式为 `MAJOR.MINOR.PATCH[-(alpha|beta|rc).N]+BUILD`（正式版不带后缀），其中 `+BUILD` 对应 Android `versionCode` 必须**全局严格单调递增**、禁止跨版本重置为 `1`；改版须同步 `pubspec.yaml`、`AppInfo.version` 与 `CHANGELOG.md`，由 `test/version_consistency_test.dart` 守卫；UI 展示 `v<version>`。
-- 日常开发变更记入 `CHANGELOG.md` 的 `## [Unreleased]`；发版时收口为 `## [<version>] - YYYY-MM-DD`，推送 `master` 待 `CI` 与 `CD APK` 构建绿灯后打 `v<version>` 附注 Tag（不含 `+BUILD`），触发 `.github/workflows/release.yml` 自动创建 GitHub Release。
+- 日常开发变更记入 `CHANGELOG.md` 的 `## [Unreleased]`；发版时收口为 `## [<version>] - YYYY-MM-DD`，推送 `master` 待 `CD APK`（格式检查/静态分析/全量测试/构建）绿灯后打 `v<version>` 附注 Tag（不含 `+BUILD`），触发 `.github/workflows/release.yml` 自动创建 GitHub Release。
+- 独立 `ci.yml` 已移除，质量门禁只在 `CD APK`（推送 master / 手动）与 `Release APK`（Tag / 手动）中执行；PR 不再自动运行检查，CD 测试失败即停止，不会进入构建。
 - 发布 APK 命名 `kikoe-<version>+<build>-<abi>.apk`（`arm64-v8a` / `armeabi-v7a` / `x86_64`，配 `.sha256`），记录 SHA256/构建时间/Gradle 耗时。
 - 未配置正式签名时 release 仅内部验证，禁止作为正式签名包对外分发。
 
@@ -639,6 +640,12 @@ main()
 - **分架构 Release 构建与流水线改造**：`.github/workflows/cd.yml` 与 `.github/workflows/release.yml` 改为执行 `flutter build apk --release --split-per-abi`，按 `arm64-v8a`、`armeabi-v7a`、`x86_64` 分别归档 `kikoe-<version>+<build>-<abi>.apk` 与 `.sha256`，并在 GitHub Release 正文中生成分架构安装说明与校验表（`versionCode` 由 Flutter 自动叠加 `1000/2000/4000 + build`，单调递增不阻塞覆盖升级）。
 - **本地实测体积**：`app-arm64-v8a-release.apk` **22.68 MiB**（23,782,832 bytes）、`app-armeabi-v7a-release.apk` **21.04 MiB**（22,058,154 bytes）、`app-x86_64-release.apk` **24.06 MiB**（25,231,243 bytes），较原 70.84 MB（67.56 MiB）Fat APK 单包缩减 64%–69%，解包校验三个包内均不含 `libsqlite3.so`。
 - **质量与守卫**：新增 `test/android_release_config_test.dart`（2 用例）守卫 Gradle 排除规则与 CD/Release 工作流分架构配置；`dart format --output=none --set-exit-if-changed lib test` 0 变更（242 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **917 / 917 全绿**（67 文件）。
+
+### 2026-12-14 · 独立 CI 工作流合并进 CD APK（测试 + 构建一条流水线）
+- **删除 `.github/workflows/ci.yml`**：`.github/workflows/cd.yml` 在版本校验后依次执行格式检查（advisory）、`flutter analyze --no-fatal-infos`、`flutter test --reporter github`，全部通过后才配置签名、执行 `flutter build apk --release --split-per-abi` 并上传 artifact；测试失败不会进入构建。PR 不再自动运行检查，质量门禁由推送 master / 手动触发的 CD APK 与 Tag `v*` 的 Release APK 承担。
+- **守卫测试**：`test/android_release_config_test.dart` 新增第 3 个用例，断言 `ci.yml` 不存在且 CD 中 format → analyze → test → build 的顺序正确。
+- **文档同步**：更新 `AGENTS.md`、`README.md`、`CHANGELOG.md`、`docs/QA.md`、`docs/PROJECT_MANAGEMENT.md`、`docs/ROADMAP.md`。
+- **质量**：`dart format --output=none --set-exit-if-changed lib test` 0 变更（242 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **918 / 918 全绿**（67 文件）。
 
 ---
 

@@ -41,7 +41,7 @@
 - [x] **P0 Release 签名**：key.properties 注入 + R8/shrink + proguard 规则。
 - [x] **P0 Agent 规范**：AGENTS.md / ARCHITECTURE / CONVENTIONS / DB_SCHEMA /
       PROJECT_MANAGEMENT / ROADMAP。
-- [x] **P1 CI**：GitHub Actions（analyze + test）。
+- [x] **P1 CI/CD**：GitHub Actions 质量门禁已合并进 `CD APK`（格式检查 advisory + analyze + test → 分架构构建），独立 `ci.yml` 已移除（2026-12-14）；PR 不再自动检查，Tag `v*` 的 Release APK 仍独立执行全量门禁。
 
 ## 阶段 1 — 可靠性（Alpha 0.1.0-alpha.2）
 
