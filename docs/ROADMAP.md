@@ -98,6 +98,7 @@
 
 ## 阶段 4 — 正式化
 
+- [x] **P2 未签名 IPA 的 CD 构建**：`.github/workflows/cd-ipa.yml` 在 `macos-latest` 上执行 `flutter build ios --release --no-codesign` 并打包为未签名 IPA artifact（2026-12-14）；不签名、不发布 Release，真机安装仍需 Apple 签名。
 - [ ] iOS 真机验证（后台音频、ATS、本地网络权限、通知）。
 - [ ] 崩溃上报与隐私说明（可选，需遵守授权收集规范）。
 - [ ] 更新检查与版本升级引导策略（基于 GitHub Releases）。

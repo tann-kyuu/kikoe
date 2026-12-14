@@ -116,6 +116,12 @@ secrets 配置签名并执行 `flutter build apk --release --split-per-abi`，�
 （保留 14 天，artifact 名称 `kikoe-<version>+<build>-<short_sha>`）。测试失败即停止，不会产出新构建。独立 CI 工作流（`ci.yml`）已移除，PR 不再自动运行检查；质量门禁由 CD APK 与 Tag `v*` 的 Release APK 承担；未配置
 签名 secrets 时为 debug 签名，仅限内部验证。
 
+### GitHub Actions 自动 CD IPA（`cd-ipa.yml`）
+
+`.github/workflows/cd-ipa.yml`：推送到 `master`（忽略 `**.md` 与 `docs/**`）或手动触发时，在 `macos-latest` 上使用 Flutter 3.50.1 执行 `flutter build ios --release --no-codesign`，按 `Payload/Runner.app` 结构把 `build/ios/iphoneos/Runner.app` 打包为 `kikoe-<version>+<build>-unsigned.ipa` 与 `.sha256`，上传为 artifact（保留 14 天）。**当前未配置 Apple 证书/描述文件：不签名、不创建 GitHub Release**；未签名 IPA 只能用于产物验证，或由本机/第三方工具重签后再安装。
+
+首次在 macOS runner 上构建时，Flutter 3.50.1 会自动把 iOS 工程迁移到 iOS 15 部署目标并接入 SwiftPM 插件集成（发生在 runner 的临时工作区，不回写仓库）。iOS 真机验证仍未完成，详见 `docs/ROADMAP.md`。
+
 ## 5. QA 与缺陷分级
 
 | 级别 | 定义 | 处理时限 |

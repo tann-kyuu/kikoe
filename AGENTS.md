@@ -17,10 +17,10 @@
 | 主要平台 | Android；Windows / Linux 桌面可运行预览（无音频输出） |
 | 技术栈 | Flutter 3.50.1 / Dart 3.14.0 / Material 3 / Provider / SQLite |
 | 默认服务器 | `https://api.asmr.one`（可自建 Kikoeru） |
-| 质量门禁 | `dart format --output=none --set-exit-if-changed lib test` 0 issue（242 文件）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **918 / 918 通过**（67 个测试文件；默认使用 `flutter_test` 内置字体，与 GitHub Actions 环境一致，无需双跑）；Kotlin 源码未改动 |
+| 质量门禁 | `dart format --output=none --set-exit-if-changed lib test` 0 issue（242 文件）；`flutter analyze --no-fatal-infos` 0 error / 0 warning；`flutter test` **919 / 919 通过**（67 个测试文件；默认使用 `flutter_test` 内置字体，与 GitHub Actions 环境一致，无需双跑）；Kotlin 源码未改动 |
 | 最近验证版本 | 本机已验证 `0.1.0+13` 分架构 Release APK 构建（`flutter build apk --release --split-per-abi`，debug 签名仅供本地校验，且已剔除冗余 `libsqlite3.so`）；本地归档历史旧包仍为 `dist/kikoe-0.1.0-alpha.12+12.apk`（gitignored） |
 | APK 校验 | `app-arm64-v8a-release.apk` **23,782,832 bytes（22.68 MiB）** · SHA256 `58D7F21A7230756C7C009BB4AD965CC057E82F60B5BCB0EDB0732C1A987994F1`；`app-armeabi-v7a-release.apk` **22,058,154 bytes（21.04 MiB）** · SHA256 `123B66EB697B1170DC8AFA01E1434C7C2E6EDD2C9F958F71F35AE5E3EBDD4F53`；`app-x86_64-release.apk` **25,231,243 bytes（24.06 MiB）** · SHA256 `3F3266E43E3193DF59632DB7F0599852006A2C3FEB01EA8B53639A4D545568A6`（2026-12-07 本地 debug 签名验证包） |
-| 文档更新时间 | 2026-12-14（独立 CI 工作流合并进 CD APK：推送 master 后先跑格式检查（advisory）、静态分析与全量测试，通过才构建分架构 APK；`flutter test` **918 / 918** 通过） |
+| 文档更新时间 | 2026-12-14（独立 CI 工作流合并进 CD APK；新增 `.github/workflows/cd-ipa.yml` 在 macOS runner 构建未签名 IPA artifact；`flutter test` **919 / 919** 通过） |
 
 ### 0.1 文档更新契约（强制）
 
@@ -646,6 +646,13 @@ main()
 - **守卫测试**：`test/android_release_config_test.dart` 新增第 3 个用例，断言 `ci.yml` 不存在且 CD 中 format → analyze → test → build 的顺序正确。
 - **文档同步**：更新 `AGENTS.md`、`README.md`、`CHANGELOG.md`、`docs/QA.md`、`docs/PROJECT_MANAGEMENT.md`、`docs/ROADMAP.md`。
 - **质量**：`dart format --output=none --set-exit-if-changed lib test` 0 变更（242 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **918 / 918 全绿**（67 文件）。
+
+### 2026-12-14 · 未签名 iOS IPA 的 CD 流水线
+- 新增 `.github/workflows/cd-ipa.yml`（`CD IPA`）：推送 master（忽略纯文档）或手动触发时，在 `macos-latest` 上以 Flutter 3.50.1 执行 `flutter build ios --release --no-codesign`，将 `build/ios/iphoneos/Runner.app` 按 `Payload/Runner.app` 结构打包为 `kikoe-<version>+<build>-unsigned.ipa` + `.sha256` 并上传 artifact（14 天）。未签名、不创建 GitHub Release、不写 `contents: write` 权限。
+- `test/android_release_config_test.dart` 新增第 4 个用例守卫 `cd-ipa.yml` 的 macOS runner、`--no-codesign`、未签名命名、artifact 上传与无 Release 发布。
+- 文档同步：`AGENTS.md`、`README.md`、`CHANGELOG.md`、`docs/QA.md`、`docs/PROJECT_MANAGEMENT.md`、`docs/ROADMAP.md`。
+- 首次 GitHub Actions 实测（run `49315518909`，commit `0d8f381`）成功：`CD IPA` 在 `macos-latest` 上由 Flutter 自动迁移 iOS 工程并完成 `flutter build ios --release --no-codesign`（`Runner.app` 24.6MB），产出 `kikoe-0.1.0+13-unsigned.ipa` **10,399,834 bytes（9.9 MiB）**，SHA256 `8ccf713f508092d61d754975b503b88a31b253bad579ace144b0ef80de74c793`，artifact `kikoe-0.1.0+13-ipa-unsigned`（10,355,595 bytes，2026-12-28 过期）；未签名，未做真机安装。
+- 质量：`dart format --output=none --set-exit-if-changed lib test` 0 变更（242 文件）、`flutter analyze --no-fatal-infos` 0 error / 0 warning、`flutter test` **919 / 919 全绿**（67 文件）。
 
 ---
 

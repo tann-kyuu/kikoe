@@ -97,6 +97,8 @@ flutter test
 
 质量门禁已合并进 `CD APK`：推送 `master`（或手动触发）会依次执行格式检查（advisory）、静态分析、全量测试，全部通过后才构建分架构 Release APK 并上传 artifact；独立 CI 工作流已移除，PR 不再自动运行检查。
 
+未签名 iOS IPA 由 `CD IPA` 流水线在 macOS runner 上构建：先执行 `flutter build ios --release --no-codesign`，再把 `Runner.app` 按 `Payload/Runner.app` 结构打包为 `kikoe-<version>+<build>-unsigned.ipa`，作为 14 天保留的 GitHub Actions artifact 上传。当前没有 Apple 签名材料，IPA 未签名、不能直接安装，也不会自动发布到 GitHub Release；需要自行用开发者证书重签（或后续给流水线补签名 secrets）。
+
 完整的开发环境要求、Release 签名打包、测试门禁、分支与提交规范以及 PR 清单，请阅读 **[构建与贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md)**。
 
 ---
